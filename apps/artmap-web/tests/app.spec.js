@@ -145,3 +145,33 @@ test('actual map-derived nearby discovery, local search and artistic labels',asy
  expect(vi.equals(en)).toBe(false);
  await shot(page,'atlas-vietnamese.png');
 });
+
+test('Vietnam-inspired real styles and share restores palette, language and labels',async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await setup(page,{width:1080,height:720});await waitPaint(page);
+ await page.locator('[data-tab=style]').click();
+ await page.locator('[data-style=lacquer]').click();await waitPaint(page);
+ const original=await pixel(page);await shot(page,'hanoi-lacquer.png');
+ await page.locator('[data-param=gold]').evaluate(e=>{e.value='#fff4cc';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.waitForTimeout(450);await waitPaint(page);
+ const custom=await pixel(page);expect(custom).not.toBe(original);
+ await page.locator('#toggle-labels').click();
+ await page.locator('#language').click();
+ await expect.poll(()=>new URL(page.url()).hash).toContain('p.gold=%23fff4cc');
+ await expect.poll(()=>new URL(page.url()).hash).toContain('lang=en');
+ await expect.poll(()=>new URL(page.url()).hash).toContain('labels=0');
+ const link=page.url();
+ // Simulate the recipient's different local preferences.
+ await page.evaluate(()=>{localStorage.setItem('artmapvn.lang','"vi"');localStorage.setItem('artmapvn.labels','true');});
+ await page.goto(link);await page.reload();await waitPaint(page);
+ await expect(page.locator('#toggle-labels')).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#search')).toHaveAttribute('placeholder','Find a place or coordinates');
+ await page.locator('[data-tab=style]').click();
+ await expect(page.locator('[data-style=lacquer]')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('[data-param=gold]')).toHaveValue('#fff4cc');
+ expect(await pixel(page)).toBe(custom);
+ await shot(page,'hanoi-shared-lacquer.png');
+ await page.locator('[data-style=ink]').click();await waitPaint(page);
+ expect(await pixel(page)).not.toBe(custom);await shot(page,'hanoi-ink.png');
+ expect(errors).toEqual([]);
+});

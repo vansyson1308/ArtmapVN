@@ -42,3 +42,23 @@ test('real ezu parameter changes and high-density export changes pixel dimension
  assert.equal(hi.length,128*128*4);
  }finally{r.free();}
 });
+
+test('Vietnam-inspired original lacquer and ink DAGs paint real data and respond to their controls',()=>{
+ const hashes=new Set();
+ for(const style of ['lacquer','ink']){
+  const r=new Renderer(load('apps/artmap-web/src/recipes/'+style+'.json').toString());
+  try{
+   r.bindSource('basemap',tile);
+   const opts={tileSize:128,format:'rgba'};
+   const bytes=r.renderTile(14,14554,6454,opts);
+   const hash=digest(bytes);hashes.add(hash);
+   assert.ok(new Set(bytes).size>30);
+   assert.equal(digest(r.renderTile(14,14554,6454,opts)),hash);
+   const changed=r.renderTile(14,14554,6454,{...opts,params:style==='lacquer'?{gold:'#ffffff'}:{ink:'#e12825'}});
+   assert.notEqual(digest(changed),hash);
+   r.clearSources();
+   assert.notEqual(digest(r.renderTile(14,14554,6454,opts)),hash);
+  }finally{r.free();}
+ }
+ assert.equal(hashes.size,2);
+});

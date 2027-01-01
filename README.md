@@ -2,7 +2,7 @@
 
 **Bản đồ nghệ thuật tương tác · Artistic map studio**
 
-ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass and a labeled atlas; customize palette parameters, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally and export a map artwork as PNG.
+ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass, Vietnam-inspired lacquer and ink wash, and a labeled atlas; customize palette parameters, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally, share validated artistic settings and export a map artwork as PNG.
 
 **Run the application:** Node.js 24+, then:
 

@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import './app.css';
 import {Painter} from './painter.js';
 import {ArtLayer} from './map-layer.js';
-import {PLACES,searchPlaces,encodeView,readView} from './geo.js';
+import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
 import {makePoster} from './poster.js';
@@ -21,10 +21,10 @@ favorites=favorites.filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&
 const t=k=>TEXT[language][k]??k;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const initial=readView(location.hash,STYLES.map(s=>s.id));
-if(initial){activeStyle=initial.style;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
+const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
+if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
-let labelsOn=storage.get('artmapvn.labels',true)!==false,nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
+let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
 const app=$('app');
 app.innerHTML=`
 <header class="topbar">
@@ -66,7 +66,7 @@ let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
 const map=L.map('map',{zoomControl:false,attributionControl:false,preferCanvas:true,minZoom:2,maxZoom:15,worldCopyJump:true,zoomSnap:1}).setView([selected.lat,selected.lng],selected.zoom);
 L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
 const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
-layer.style=activeStyle;layer.language=language;
+layer.style=activeStyle;layer.params={...styleParams};layer.language=language;
 layer.addTo(map);
 const labelLayer=L.layerGroup().addTo(map);
 const labelMarkers=new Map();
@@ -187,14 +187,15 @@ function switchTab(tab){
  for(const id of ['explore','nearby','style','saved'])$(id+'-panel').hidden=id!==tab;
 }
 function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
-function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>{const c=map.getCenter();const hash=encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});history.replaceState(null,'','#'+hash);},140);}
-function shareLink(){const c=map.getCenter();return location.origin+location.pathname+'#'+encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});}
-$('language').addEventListener('click',()=>{language=language==='vi'?'en':'vi';storage.set('artmapvn.lang',language);translate();if(activeStyle==='atlas')layer.setArt(activeStyle,styleParams,language);else layer.language=language;});
+function currentHash(){const c=map.getCenter();return encodeView({lat:c.lat,lng:c.wrap().lng,zoom:map.getZoom(),style:activeStyle,params:styleParams,language,labels:labelsOn},byStyle[activeStyle]);}
+function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>history.replaceState(null,'','#'+currentHash()),140);}
+function shareLink(){return location.origin+location.pathname+'#'+currentHash();}
+$('language').addEventListener('click',()=>{language=language==='vi'?'en':'vi';storage.set('artmapvn.lang',language);translate();if(activeStyle==='atlas')layer.setArt(activeStyle,styleParams,language);else layer.language=language;scheduleLink();});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)});
 $('destinations').addEventListener('click',e=>{const b=e.target.closest('[data-place]');if(b)choosePlace(PLACES.find(p=>p.id===b.dataset.place))});
 $('styles').addEventListener('click',e=>{const b=e.target.closest('[data-style]');if(b)setArt(b.dataset.style)});
-$('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;if(!k)return;styleParams[k]=e.target.type==='range'?Number(e.target.value):e.target.value;const out=document.querySelector(`[data-output="${k}"]`);if(out)out.textContent=e.target.value;clearTimeout(styleTimer);styleTimer=setTimeout(()=>layer.setArt(activeStyle,styleParams,language),320);});
-$('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams,language);});
+$('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;if(!k)return;styleParams=cleanParams({...styleParams,[k]:e.target.type==='range'?Number(e.target.value):e.target.value},byStyle[activeStyle]);scheduleLink();const out=document.querySelector(`[data-output="${k}"]`);if(out)out.textContent=e.target.value;clearTimeout(styleTimer);styleTimer=setTimeout(()=>layer.setArt(activeStyle,styleParams,language),320);});
+$('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams,language);scheduleLink();});
 $('search').addEventListener('input',e=>{query=e.target.value;renderResults()});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();const result=computeSearch();if(result.length===1||result[0]?.id==='coordinates')choosePlace(result[0]);else renderResults();});
 $('search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const result=currentSearch.find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
@@ -204,7 +205,7 @@ $('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-f
 $('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('fit-vietnam').onclick=()=>map.setView([16,106],6);
 $('locate').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));showToast(t('locating'));navigator.geolocation.getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
 $('retry').onclick=()=>layer.setArt(activeStyle,styleParams,language);
-$('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();};
+$('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();scheduleLink();};
 $('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-nearby]');if(b){const p=nearbyResults.find(p=>p.id===b.dataset.nearby);if(p)choosePlace(p,false);}});
 document.querySelector('.nearby-filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){nearbyFilter=b.dataset.filter;renderNearby();}});
 $('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};

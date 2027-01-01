@@ -15,12 +15,12 @@ npm start
 
 Open **http://127.0.0.1:4173**. The local server binds loopback only. On Windows, after building, double-click `start-artmap.cmd`; on Linux/macOS, run `sh start-artmap.sh`. A packaged preview containing `dist` and `server.mjs` needs only Node.js 24+, not npm dependencies. To develop with live reload use `npm run dev`.
 
-## What works in R2
+## What works in R3
 
 - Real map worldwide using XYZ Web Mercator tile geometry plus Leaflet pan/zoom (z2–15).
 - Vietnam-first destinations with accent-insensitive curated search, coordinate search and actual visible tile features, click-to-select, optional browser location permission and locally saved places. The Nearby tab lists places and points of interest indexed directly from the currently visible MVT geometry, with distance from the map center (not the user). It is not a global geocoder, complete POI directory or verified business listing.
-- Five styles from ezu: watercolor, graphite, risograph, stained glass and atlas. Palette/brush params change the actual renderer, not just a CSS filter. Atlas uses actual Vietnamese/English MVT names with language fallback. Other artistic styles offer an optional collision-managed place-label overlay (Aa).
-- One URL fragment carries lat/lng/zoom/style. Palette overrides are session-only in R1. The saved-place list remains inside the browser.
+- Seven styles: five ezu originals (watercolor, graphite, risograph, stained glass and atlas), plus two ArtmapVN original recipes inspired by Vietnamese lacquer and ink on paper. Both new recipes use real Ezu geometry, multi-pass strokes and world-anchored textures; they are artistic interpretations, not physical lacquer/ink simulations. Palette/brush params change the actual renderer, not just a CSS filter. Atlas uses actual Vietnamese/English MVT names with language fallback. Other artistic styles offer an optional collision-managed place-label overlay (Aa).
+- One URL fragment carries lat/lng/zoom/style, exposed palette/texture overrides, language and the optional overlay label flag. A receiving browser reconstructs the same tile rendering, independent of its previous language/label preferences. Viewport size and local provider data can vary; selected pin becomes the shared map center. Old links still work. Unknown parameter names, malformed colors and invalid numbers never reach the renderer. Saved places remain local.
 - Export a real map mosaic as a styled PNG, including coordinates and attribution. 1× and true 2× renderer density. Export uses the current map viewport, not a DOM screenshot; it waits for tiles and stops rather than silently export a failed tile.
 - Responsive desktop and narrow mobile UI, Vietnamese/English switch, clear loading/error states and retry, browser keyboard focus and reduced-motion support.
 
@@ -62,4 +62,4 @@ E2E default intercepts tile requests with the upstream test fixture: it verifies
 
 ## Product roadmap
 
-R2 adds real tile-based discovery and localized map labels. Next: a distinctive Vietnamese art direction, reproducible shared palette state, print formats, source configuration, smoother transitions, and release packaging. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.
+R3 adds distinctive Vietnam-inspired artwork and reproducible shared palette state. Next: print formats, itinerary/measurement, source configuration, smoother transitions and release packaging. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.

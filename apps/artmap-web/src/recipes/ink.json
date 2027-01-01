@@ -1,0 +1,211 @@
+{
+  "name": "artmapvn-ink",
+  "version": "1",
+  "params": {
+    "paper": {
+      "type": "color",
+      "default": "#f2ead6",
+      "description": "Warm absorbent paper."
+    },
+    "water": {
+      "type": "color",
+      "default": "#798f91",
+      "description": "Diluted blue-grey ink for water."
+    },
+    "ink": {
+      "type": "color",
+      "default": "#292c2b",
+      "description": "Deep black ink."
+    },
+    "earth": {
+      "type": "color",
+      "default": "#c5bda7",
+      "description": "Soft terrain wash."
+    },
+    "wash": {
+      "type": "number",
+      "default": 0.18,
+      "min": 0,
+      "max": 0.5,
+      "description": "Paper fibre strength."
+    }
+  },
+  "sources": {
+    "basemap": {
+      "type": "mvt",
+      "url": "https://papers.reearth.land/protomaps/tilejson.json"
+    }
+  },
+  "nodes": {
+    "earth_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "earth"
+    },
+    "water_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "water"
+    },
+    "park_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "landuse",
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "park",
+            "forest",
+            "wood",
+            "garden",
+            "grass",
+            "cemetery",
+            "scrub"
+          ]
+        ]
+      ]
+    },
+    "building_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "buildings",
+      "min-zoom": 14
+    },
+    "minor_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "roads",
+      "min-zoom-field": "min_zoom",
+      "min-zoom": 13,
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "minor_road"
+          ]
+        ]
+      ]
+    },
+    "major_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "roads",
+      "min-zoom-field": "min_zoom",
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "major_road",
+            "highway"
+          ]
+        ]
+      ]
+    },
+    "stock": {
+      "op": "solid",
+      "color": "$water"
+    },
+    "land": {
+      "op": "fill-solid",
+      "features": "@earth_f",
+      "fill": "$paper"
+    },
+    "parks": {
+      "op": "fill-solid",
+      "features": "@park_f",
+      "fill": "$earth",
+      "fill-alpha": 0.72
+    },
+    "water": {
+      "op": "fill-solid",
+      "features": "@water_f",
+      "fill": "$water"
+    },
+    "buildings": {
+      "op": "fill-solid",
+      "features": "@building_f",
+      "fill": "#8c8270",
+      "fill-alpha": 0.4
+    },
+    "minor": {
+      "op": "stroke",
+      "features": "@minor_f",
+      "color": "#827769",
+      "width-px": 0.75,
+      "cap": "round",
+      "join": "round"
+    },
+    "major_ghost": {
+      "op": "stroke",
+      "features": "@major_f",
+      "color": "#b1a58c",
+      "width-px": 3.1,
+      "cap": "round",
+      "join": "round"
+    },
+    "major": {
+      "op": "stroke",
+      "features": "@major_f",
+      "color": "$ink",
+      "width-px": 1.15,
+      "cap": "round",
+      "join": "round"
+    },
+    "fibres": {
+      "op": "noise",
+      "type": "value",
+      "scale-px": 1.8,
+      "octaves": 3,
+      "lacunarity": 2.0,
+      "gain": 0.5,
+      "low-color": "#ffffff00",
+      "high-color": "#867763",
+      "opacity": "$wash",
+      "anchor": "world"
+    },
+    "wash_cloud": {
+      "op": "noise",
+      "type": "value",
+      "scale-px": 47,
+      "octaves": 3,
+      "lacunarity": 2.0,
+      "gain": 0.5,
+      "low-color": "#ffffff00",
+      "high-color": "#8c8271",
+      "opacity": 0.15,
+      "anchor": "world"
+    },
+    "out": {
+      "op": "stack",
+      "layers": [
+        "@stock",
+        "@land",
+        "@parks",
+        "@buildings",
+        "@water",
+        "@wash_cloud",
+        "@fibres",
+        "@minor",
+        "@major_ghost",
+        "@major"
+      ]
+    }
+  },
+  "output": "@out"
+}

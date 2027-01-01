@@ -51,10 +51,47 @@ export function searchPlaces(query, limit=8) {
 export function wrapTile(x,z) { const n=2**z; return ((x%n)+n)%n; }
 export function validTile(z,x,y){return Number.isInteger(z)&&z>=0&&z<=15&&Number.isInteger(x)&&Number.isInteger(y)&&y>=0&&y<2**z;}
 export function tileOf(lat,lng,z){const n=2**z;const c=Math.max(-85.0511,Math.min(85.0511,lat))*Math.PI/180;return {z,x:wrapTile(Math.floor((lng+180)/360*n),z),y:Math.max(0,Math.min(n-1,Math.floor((1-Math.asinh(Math.tan(c))/Math.PI)/2*n)))};}
-export function encodeView({lat,lng,zoom,style}){return new URLSearchParams({lat:lat.toFixed(5),lng:lng.toFixed(5),z:String(Math.round(zoom)),style}).toString();}
-export function readView(hash,styles){try{const p=new URLSearchParams(hash.replace(/^#/,''));
- if(!p.has('lat')||!p.has('lng')||!p.has('z'))return null;
+// Share only exposed, schema-validated artistic controls. Unknown/malformed
+// values never reach Ezu. Explicit language/label flags override browser prefs.
+export function cleanParams(input,style){
+ const out={};
+ if(!input||typeof input!=='object'||!style)return out;
+ for(const k of style.controls??[]){
+  const schema=style.recipe?.params?.[k],value=input[k];
+  if(schema?.type==='color'&&typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value))out[k]=value.toLowerCase();
+  if(schema?.type==='number'&&typeof value==='number'&&Number.isFinite(value)){
+   const bounded=Math.max(schema.min??0,Math.min(schema.max??100,value));
+   out[k]=Math.round(bounded*1000)/1000;
+  }
+ }
+ return out;
+}
+export function encodeView({lat,lng,zoom,style,params,language,labels},schema){
+ const p=new URLSearchParams({lat:lat.toFixed(6),lng:lng.toFixed(6),z:String(Math.round(zoom)),style});
+ if(language==='vi'||language==='en')p.set('lang',language);
+ if(typeof labels==='boolean')p.set('labels',labels?'1':'0');
+ for(const [k,v] of Object.entries(cleanParams(params,schema)))p.set('p.'+k,String(v));
+ return p.toString();
+}
+export function readView(hash,styles,schemas={}){try{
+ if(typeof hash!=='string'||hash.length>4096)return null;
+ const p=new URLSearchParams(hash.replace(/^#/,''));
+ if(!['lat','lng','z'].every(k=>p.has(k)&&p.get(k).trim()!==''))return null;
  const lat=Number(p.get('lat')),lng=Number(p.get('lng')),zoom=Number(p.get('z')),style=p.get('style');
  if(![lat,lng,zoom].every(Number.isFinite)||Math.abs(lat)>85.0511||Math.abs(lng)>180||zoom<2||zoom>15||!styles.includes(style))return null;
- return {lat,lng,zoom:Math.round(zoom),style};
- }catch{return null}}
+ const out={lat,lng,zoom:Math.round(zoom),style},lang=p.get('lang'),labels=p.get('labels');
+ if(lang==='vi'||lang==='en')out.language=lang;
+ if(labels==='1'||labels==='0')out.labels=labels==='1';
+ const schema=schemas[style],raw={};
+ if(schema){
+  for(const k of schema.controls??[]){
+   const v=p.get('p.'+k),type=schema.recipe?.params?.[k]?.type;
+   if(v===null||v.trim()==='')continue;
+   if(type==='color')raw[k]=v;
+   else if(type==='number'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v))raw[k]=Number(v);
+  }
+  out.params=cleanParams(raw,schema);
+ }
+ return out;
+ }catch{return null}
+}
