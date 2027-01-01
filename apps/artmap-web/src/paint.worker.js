@@ -1,6 +1,7 @@
-import init, { Renderer } from '@reearth/ezu/web';
+import init, { Renderer, SourceSet } from '@reearth/ezu/web';
 import wasmUrl from '@reearth/ezu/web/ezu_bg.wasm?url';
-import { byStyle, brushAssets } from './styles.js';
+import { brushAssets, recipeForLanguage } from './styles.js';
+import {FeatureQuery} from './feature-query.js';
 import fontUrl from './assets/OpenSans-Regular.ttf?url';
 import { tileUrl } from './tile-source.js';
 import { validTile, wrapTile } from './geo.js';
@@ -9,6 +10,8 @@ const initPromise = init({module_or_path:wasmUrl});
 const renderers = new Map();
 const rawTiles = new Map();
 const assetBytes = new Map();
+const featureCache = new Map();
+let queryRenderer;
 const queue = [];
 let requests = 0;
 const MAX_REQUESTS=4;
@@ -45,10 +48,11 @@ function mvt(z,x,y) {
   const wrapped=wrapTile(x,z),key=z+'/'+wrapped+'/'+y;
   return cached(rawTiles,key,()=>limitedFetch(tileUrl(z,wrapped,y)),MAX_TILES);
 }
-async function rendererFor(styleId) {
-  const found=renderers.get(styleId);
+async function rendererFor(styleId,language) {
+  const key=styleId==='atlas'?styleId+':'+language:styleId;
+  const found=renderers.get(key);
   if(found)return found;
-  const recipe=byStyle[styleId]?.recipe;
+  const recipe=recipeForLanguage(styleId,language);
   if(!recipe)throw new Error('Unknown art style');
   const p=(async()=>{
     await initPromise;
@@ -66,14 +70,14 @@ async function rendererFor(styleId) {
       }
       return r;
     }catch(e){r.free();throw e;}
-  })().catch(e=>{renderers.delete(styleId);throw e;});
-  renderers.set(styleId,p);
+  })().catch(e=>{renderers.delete(key);throw e;});
+  renderers.set(key,p);
   return p;
 }
 async function render(job) {
-  const {style,z,x,y,params={},pixelRatio=1}=job;
+  const {style,z,x,y,params={},pixelRatio=1,language='vi'}=job;
   if(!validTile(z,x,y))throw new Error('Invalid map tile');
-  const r=await rendererFor(style);
+  const r=await rendererFor(style,language);
   const offsets=[[0,0],...r.requestedNeighborOffsets('basemap')];
   const tiles=await Promise.all(offsets.map(async([dx,dy])=>({dx,dy,bytes:await mvt(z,x+dx,y+dy)})));
   const center=tiles[0].bytes;
@@ -83,7 +87,21 @@ async function render(job) {
   const rgba=r.renderTile(z,wrapTile(x,z),y,{format:'rgba',tileSize:256,pixelRatio,params});
   // Transfer a dedicated JS-owned buffer (not the Wasm heap).
   const copy=Uint8ClampedArray.from(rgba);
-  return {rgba:copy.buffer,side:Math.round(256*pixelRatio),empty:!center,renderMs:Math.round(performance.now()-t)};
+  const renderMs=Math.round(performance.now()-t);
+  // Use the same centre bytes already fetched for painting, not another HTTP request.
+  // Failure to index optional labels must not hide an otherwise valid tile.
+  let features=[],featureError=false;
+  if(center){
+    const key=z+'/'+wrapTile(x,z)+'/'+y;
+    if(featureCache.get(key)?.bytes===center){const entry=featureCache.get(key);features=entry.features;featureCache.delete(key);featureCache.set(key,entry);}
+    else try{
+      queryRenderer??=new FeatureQuery(Renderer,SourceSet);
+      features=queryRenderer.read(center,z,x,y);
+      featureCache.set(key,{bytes:center,features});
+      while(featureCache.size>MAX_TILES)featureCache.delete(featureCache.keys().next().value);
+    }catch{featureError=true;}
+  }
+  return {rgba:copy.buffer,side:Math.round(256*pixelRatio),empty:!center,renderMs,features,featureError};
 }
 self.onmessage=async({data})=>{
   const {id,job}=data;

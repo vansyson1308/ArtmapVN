@@ -1,3 +1,4 @@
+import {localizeAtlas} from './feature-query.js';
 import watercolor from '../../../crates/ezu/examples/styles/watercolor.json';
 import pencil from '../../../crates/ezu/examples/styles/pencil-sketch.json';
 import riso from '../../../crates/ezu/examples/styles/risograph.json';
@@ -24,3 +25,12 @@ export const PARAM_NAMES={
  lead:['Viền kính','Lead'],'lead-px':['Độ dày viền','Lead width'],'pane-px':['Mảng kính','Pane size'],glow:['Ánh sáng','Glow'],
  ink:['Màu chữ','Label ink'],accent:['Điểm nhấn','Accent']
 };
+
+
+// The atlas recipe stays untouched in the original engine tree. Use the
+// actual localized OSM name fields, falling back to local names, not fake labels.
+export function recipeForLanguage(styleId,language='vi'){
+ const base=byStyle[styleId]?.recipe;
+ if(!base||styleId!=='atlas')return base;
+ return localizeAtlas(base,language);
+}

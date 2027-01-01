@@ -25,7 +25,7 @@ export class Painter {
   request(job,signal,priority=0) {
     if(this.failed)return Promise.reject(new Error('Paint worker unavailable. Reload the app.'));
     if(signal?.aborted)return Promise.reject(new DOMException('Cancelled','AbortError'));
-    const key=JSON.stringify([job.style,job.z,job.x,job.y,job.pixelRatio||1,Object.entries(job.params||{}).sort()]);
+    const key=JSON.stringify([job.style,job.z,job.x,job.y,job.style==='atlas'?(job.language||'vi'):'both',job.pixelRatio||1,Object.entries(job.params||{}).sort()]);
     if(this.cache.has(key)){
       const d=this.cache.get(key);this.cache.delete(key);this.cache.set(key,d);return Promise.resolve(d);
     }

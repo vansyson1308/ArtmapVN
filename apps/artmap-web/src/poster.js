@@ -11,7 +11,7 @@ export function viewportTiles(bounds,zoom){
     if(validTile(zoom,x,y))tiles.push({x,y,z:zoom,sourceX:wrapTile(x,zoom)});
   return tiles;
 }
-export async function makePoster({map,painter,style,params,title,language='vi',ratio=1,onProgress,signal}){
+export async function makePoster({map,painter,style,params,labels=[],title,language='vi',ratio=1,onProgress,signal}){
   const zoom=map.getZoom(),bounds=map.getPixelBounds(),width=Math.round(bounds.max.x-bounds.min.x),height=Math.round(bounds.max.y-bounds.min.y);
   const tiles=viewportTiles(bounds,zoom);
   if(!tiles.length||tiles.length>40)throw new Error(language==='vi'?'Khung bản đồ quá lớn. Thu nhỏ cửa sổ hoặc thử lại.':'The viewport is too large. Resize the window and try again.');
@@ -39,7 +39,7 @@ export async function makePoster({map,painter,style,params,title,language='vi',r
     const batch=tiles.slice(i,i+2);
     await Promise.all(batch.map(async tile=>{
       if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-      const result=await painter.request({style,params,z:zoom,x:tile.sourceX,y:tile.y,pixelRatio:ratio},signal,10);
+      const result=await painter.request({style,params,language,z:zoom,x:tile.sourceX,y:tile.y,pixelRatio:ratio},signal,10);
       if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
       if(result.empty)failed++;
       const c=document.createElement('canvas');putPixels(c,result);
@@ -47,7 +47,15 @@ export async function makePoster({map,painter,style,params,title,language='vi',r
       onProgress?.(++progress,tiles.length);
     }));
   }
+  // Optional artistic labels exactly match the selected viewport snapshot.
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 11px system-ui';ctx.lineJoin='round';ctx.lineWidth=3.5;
+  for(const label of labels){
+    if(!Number.isFinite(label.x)||!Number.isFinite(label.y)||typeof label.name!=='string')continue;
+    ctx.strokeStyle='#fffdf6';ctx.strokeText(label.name.slice(0,40),frame+label.x,heading+label.y,208);
+    ctx.fillStyle='#213d34';ctx.fillText(label.name.slice(0,40),frame+label.x,heading+label.y,208);
+  }
   ctx.restore();
+  ctx.textAlign='start';ctx.textBaseline='alphabetic';
   if(failed===tiles.length)throw new Error(language==='vi'?'Không có dữ liệu địa lý trong khung này.':'No geographical data for this viewport.');
   ctx.strokeStyle='#b4a78e';ctx.lineWidth=1;ctx.strokeRect(frame,heading,width,height);
   ctx.fillStyle='#253b35';ctx.font='600 12px system-ui';ctx.letterSpacing='2px';ctx.fillText('ARTMAPVN / ATELIER',frame,29);

@@ -7,10 +7,11 @@ import {PLACES,searchPlaces,encodeView,readView} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
 import {makePoster} from './poster.js';
+import {localSearch,nearby,uniquePoints,categoryLabel,selectMapLabels} from './feature-query.js';
 
 const TEXT={
- vi:{brand:'Thế giới qua nét vẽ',search:'Tìm địa danh hoặc tọa độ',searchHint:'Tìm trong bộ địa danh tuyển chọn · ví dụ Hà Nội hoặc 21.03,105.85',explore:'Khám phá',style:'Phong cách',styleSub:'Mỗi bản đồ là một tác phẩm.',studio:'Xưởng màu',choose:'Chạm vào bản đồ để chọn điểm',destinations:'Điểm đến',selected:'Điểm đã chọn',initial:'Hà Nội',mapTitle:'Không gian bản đồ',zoomIn:'Phóng to',zoomOut:'Thu nhỏ',location:'Vị trí của tôi',share:'Chia sẻ góc nhìn',export:'Xuất tranh',exportTitle:'Xuất bản đồ thành tranh',title:'Tiêu đề tác phẩm',resolution:'Độ phân giải',normal:'Chuẩn · 1×',high:'Chi tiết · 2×',download:'Tải PNG',cancel:'Hủy',close:'Đóng',reset:'Mặc định',favorite:'Lưu địa điểm',saved:'Đã lưu',noResult:'Chưa có địa danh này. Thử tên thành phố hoặc tọa độ (vĩ độ, kinh độ).',ready:'Bản đồ đã vẽ',painting:'Đang vẽ bản đồ',problem:'Một số ô bản đồ chưa tải được',retry:'Thử lại',empty:'Không có dữ liệu ở vùng này',source:'Dữ liệu địa lý thực từ OpenStreetMap',demo:'Nguồn tile preview · không phải điều hướng thời gian thực',copied:'Đã sao chép liên kết',copyFail:'Sao chép liên kết này',locDenied:'Không lấy được vị trí. Hãy kiểm tra quyền và thử lại.',locating:'Đang tìm vị trí…',exportStart:'Đang ghép tranh…',exportDone:'Đã xuất tranh PNG',exportFail:'Chưa xuất được tranh',about:'Nguồn & giấy phép',aboutTitle:'Bản đồ là dữ liệu thật, nghệ thuật là cách vẽ',aboutBody:'ArtmapVN dựng hình bằng ezu, engine Rust/WebAssembly. Dữ liệu bản đồ: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Địa danh tìm kiếm là danh sách tuyển chọn với tọa độ gần đúng, không phải dịch vụ chỉ đường hay danh bạ. Nguồn preview dành cho trải nghiệm thử; triển khai sản phẩm cần nguồn tile riêng được phép sử dụng.',savedPlaces:'Địa điểm đã lưu',noneSaved:'Chưa có địa điểm nào.',remove:'Bỏ lưu',mapStyle:'Cách vẽ',mapPosition:'Tọa độ',fitVietnam:'Toàn cảnh Việt Nam',legend:'Bản đồ nghệ thuật',noData:'Không có ô địa lý',localOnly:'Bản đồ được vẽ trên thiết bị; nguồn tile nhận tọa độ ô cần tải. Địa danh đã lưu chỉ ở trình duyệt.'},
- en:{brand:'The world, hand-painted',search:'Find a place or coordinates',searchHint:'Curated destinations · e.g. Hanoi or 21.03,105.85',explore:'Explore',style:'Art styles',styleSub:'Every map is a work of art.',studio:'Color studio',choose:'Tap the map to choose a spot',destinations:'Destinations',selected:'Selected spot',initial:'Hanoi',mapTitle:'Map workspace',zoomIn:'Zoom in',zoomOut:'Zoom out',location:'My location',share:'Share this view',export:'Export artwork',exportTitle:'Turn the map into a print',title:'Artwork title',resolution:'Resolution',normal:'Standard · 1×',high:'Detailed · 2×',download:'Download PNG',cancel:'Cancel',close:'Close',reset:'Reset',favorite:'Save place',saved:'Saved',noResult:'No matching curated place. Try a city name or latitude, longitude.',ready:'Map painted',painting:'Painting the map',problem:'Some map tiles could not load',retry:'Retry',empty:'No map data for this area',source:'Real geographic data from OpenStreetMap',demo:'Preview tile source · not live navigation',copied:'Share link copied',copyFail:'Copy this link',locDenied:'Location unavailable. Check permission and try again.',locating:'Locating…',exportStart:'Composing artwork…',exportDone:'PNG artwork exported',exportFail:'Could not export artwork',about:'Sources & licenses',aboutTitle:'Real geography, artistic rendering',aboutBody:'ArtmapVN paints using the ezu Rust/WebAssembly engine. Map data: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Search uses curated destinations with approximate coordinates, not directions or a live business directory. Preview tiles are for evaluating the app; production requires a permitted tile provider.',savedPlaces:'Saved places',noneSaved:'No saved places yet.',remove:'Remove',mapStyle:'Rendering',mapPosition:'Coordinates',fitVietnam:'Explore Vietnam',legend:'Artistic map',noData:'No geographic tile',localOnly:'Maps are painted on this device; the tile provider receives requested tile coordinates. Saved places stay in this browser.'}
+ vi:{brand:'Thế giới qua nét vẽ',search:'Tìm địa danh hoặc tọa độ',searchHint:'Tìm địa danh tuyển chọn hoặc trong vùng đang xem · ví dụ Hà Nội',explore:'Khám phá',style:'Phong cách',styleSub:'Mỗi bản đồ là một tác phẩm.',studio:'Xưởng màu',choose:'Chạm vào bản đồ để chọn điểm',destinations:'Điểm đến',selected:'Điểm đã chọn',initial:'Hà Nội',mapTitle:'Không gian bản đồ',zoomIn:'Phóng to',zoomOut:'Thu nhỏ',location:'Vị trí của tôi',share:'Chia sẻ góc nhìn',export:'Xuất tranh',exportTitle:'Xuất bản đồ thành tranh',title:'Tiêu đề tác phẩm',resolution:'Độ phân giải',normal:'Chuẩn · 1×',high:'Chi tiết · 2×',download:'Tải PNG',cancel:'Hủy',close:'Đóng',reset:'Mặc định',favorite:'Lưu địa điểm',saved:'Đã lưu',noResult:'Không thấy trong danh sách tuyển chọn và vùng bản đồ đã tải. Thử tên khác, di chuyển hoặc phóng to bản đồ.',ready:'Bản đồ đã vẽ',painting:'Đang vẽ bản đồ',problem:'Một số ô bản đồ chưa tải được',retry:'Thử lại',empty:'Không có dữ liệu ở vùng này',source:'Dữ liệu địa lý thực từ OpenStreetMap',demo:'Nguồn tile preview · không phải điều hướng thời gian thực',copied:'Đã sao chép liên kết',copyFail:'Sao chép liên kết này',locDenied:'Không lấy được vị trí. Hãy kiểm tra quyền và thử lại.',locating:'Đang tìm vị trí…',exportStart:'Đang ghép tranh…',exportDone:'Đã xuất tranh PNG',exportFail:'Chưa xuất được tranh',about:'Nguồn & giấy phép',aboutTitle:'Bản đồ là dữ liệu thật, nghệ thuật là cách vẽ',aboutBody:'ArtmapVN dựng hình bằng ezu, engine Rust/WebAssembly. Dữ liệu bản đồ: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Tìm kiếm gồm địa danh tuyển chọn và điểm OSM trong ô bản đồ đang xem, tối đa 200 điểm mỗi ô; tên và phân loại lấy từ dữ liệu, không xác minh giờ mở cửa hay chỉ đường. Nguồn preview dành cho trải nghiệm thử; triển khai sản phẩm cần nguồn tile riêng được phép sử dụng.',savedPlaces:'Địa điểm đã lưu',noneSaved:'Chưa có địa điểm nào.',remove:'Bỏ lưu',mapStyle:'Cách vẽ',mapPosition:'Tọa độ',fitVietnam:'Toàn cảnh Việt Nam',legend:'Bản đồ nghệ thuật',noData:'Không có ô địa lý',localOnly:'Bản đồ được vẽ trên thiết bị; nguồn tile nhận tọa độ ô cần tải. Địa danh đã lưu chỉ ở trình duyệt.',nearby:'Quanh đây',nearbyTitle:'Khám phá quanh bản đồ',nearbyScope:'OpenStreetMap · trong vùng đang xem. Khoảng cách tính từ tâm bản đồ, không phải vị trí của bạn.',nearbyLoading:'Đang đọc địa danh từ các ô bản đồ…',nearbyNone:'Chưa có điểm phù hợp trong vùng này. Phóng to hoặc di chuyển bản đồ.',nearbyError:'Một số ô chưa đọc được địa danh.',all:'Tất cả',places:'Địa danh',poi:'Điểm quan tâm',onMap:'Trong vùng đang xem',curated:'Điểm đến tuyển chọn',labels:'Nhãn địa danh',osmLabel:'Dữ liệu OSM · chưa xác minh hoạt động',nearbyPoint:'Điểm trên bản đồ',showLabels:'Hiện hoặc ẩn nhãn địa danh',labelLimit:'Nhãn chỉ hiển thị các điểm nổi bật trong vùng đang xem.'},
+ en:{brand:'The world, hand-painted',search:'Find a place or coordinates',searchHint:'Curated destinations and places in the current map view',explore:'Explore',style:'Art styles',styleSub:'Every map is a work of art.',studio:'Color studio',choose:'Tap the map to choose a spot',destinations:'Destinations',selected:'Selected spot',initial:'Hanoi',mapTitle:'Map workspace',zoomIn:'Zoom in',zoomOut:'Zoom out',location:'My location',share:'Share this view',export:'Export artwork',exportTitle:'Turn the map into a print',title:'Artwork title',resolution:'Resolution',normal:'Standard · 1×',high:'Detailed · 2×',download:'Download PNG',cancel:'Cancel',close:'Close',reset:'Reset',favorite:'Save place',saved:'Saved',noResult:'No match in curated destinations or loaded map tiles. Try another name, move or zoom the map.',ready:'Map painted',painting:'Painting the map',problem:'Some map tiles could not load',retry:'Retry',empty:'No map data for this area',source:'Real geographic data from OpenStreetMap',demo:'Preview tile source · not live navigation',copied:'Share link copied',copyFail:'Copy this link',locDenied:'Location unavailable. Check permission and try again.',locating:'Locating…',exportStart:'Composing artwork…',exportDone:'PNG artwork exported',exportFail:'Could not export artwork',about:'Sources & licenses',aboutTitle:'Real geography, artistic rendering',aboutBody:'ArtmapVN paints using the ezu Rust/WebAssembly engine. Map data: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Search combines curated destinations with OSM points from the current loaded viewport, up to 200 per tile. Names and categories are as mapped, not verified business hours or directions. Preview tiles are for evaluating the app; production requires a permitted tile provider.',savedPlaces:'Saved places',noneSaved:'No saved places yet.',remove:'Remove',mapStyle:'Rendering',mapPosition:'Coordinates',fitVietnam:'Explore Vietnam',legend:'Artistic map',noData:'No geographic tile',localOnly:'Maps are painted on this device; the tile provider receives requested tile coordinates. Saved places stay in this browser.',nearby:'Nearby',nearbyTitle:'Explore nearby places',nearbyScope:'OpenStreetMap points in this view. Distance from the map center, not your location.',nearbyLoading:'Reading places from map tiles…',nearbyNone:'No matching points in this view. Zoom or move the map.',nearbyError:'Some tile labels could not be read.',all:'All',places:'Places',poi:'Points of interest',onMap:'In this map view',curated:'Curated destinations',labels:'Place labels',osmLabel:'OSM data · operating status unverified',nearbyPoint:'Map point',showLabels:'Show or hide place labels',labelLimit:'Labels show selected points in the current map view.'}
 };
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
@@ -23,6 +24,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const initial=readView(location.hash,STYLES.map(s=>s.id));
 if(initial){activeStyle=initial.style;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
+let labelsOn=storage.get('artmapvn.labels',true)!==false,nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
 const app=$('app');
 app.innerHTML=`
 <header class="topbar">
@@ -36,9 +38,10 @@ app.innerHTML=`
     <div class="map-controls">
       <button id="fit-vietnam" class="map-control" type="button" aria-label="Vietnam">VN</button>
       <button id="locate" class="map-control" type="button" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
+      <button id="toggle-labels" class="map-control label-toggle" type="button" aria-pressed="true" aria-label="Place labels"><span aria-hidden="true">Aa</span></button>
       <div class="zoom-control"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
     </div>
-    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button></div>
+    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><small id="place-source" hidden></small><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button></div>
     <div class="map-credit"><a id="source-link" target="_blank" rel="noopener noreferrer"></a> · <button id="about" type="button" data-i18n="about"></button></div>
   </section>
   <aside class="studio" aria-label="Art studio">
@@ -47,8 +50,9 @@ app.innerHTML=`
     <form id="search-form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="search" aria-label="Search places"><button type="submit" title="Search">↵</button></form>
     <div class="search-hint" data-i18n="searchHint"></div>
     <div id="search-results" class="search-results" hidden aria-live="polite"></div>
-    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="style" data-i18n="style"></button><button data-tab="saved" data-i18n="saved"></button></nav>
+    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="nearby" data-i18n="nearby"></button><button data-tab="style" data-i18n="style"></button><button data-tab="saved" data-i18n="saved"></button></nav>
     <section id="explore-panel" class="panel"><h2 data-i18n="destinations"></h2><div id="destinations" class="destinations"></div><div class="panel-note" data-i18n="choose"></div></section>
+    <section id="nearby-panel" class="panel" hidden><h2 data-i18n="nearbyTitle"></h2><p class="nearby-scope" data-i18n="nearbyScope"></p><div class="nearby-filters" aria-label="Nearby filter"><button data-filter="all" class="active" data-i18n="all"></button><button data-filter="place" data-i18n="places"></button><button data-filter="poi" data-i18n="poi"></button></div><div id="nearby-points" class="nearby-points" aria-live="polite"></div><p class="panel-note" data-i18n="labelLimit"></p></section>
     <section id="style-panel" class="panel" hidden><h2 data-i18n="style"></h2><div class="style-grid" id="styles"></div><div class="controls-head"><h2 data-i18n="studio"></h2><button id="reset-style" data-i18n="reset"></button></div><div id="style-controls"></div></section>
     <section id="saved-panel" class="panel" hidden><h2 data-i18n="savedPlaces"></h2><div id="saved-places"></div></section>
     <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
@@ -62,8 +66,11 @@ let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
 const map=L.map('map',{zoomControl:false,attributionControl:false,preferCanvas:true,minZoom:2,maxZoom:15,worldCopyJump:true,zoomSnap:1}).setView([selected.lat,selected.lng],selected.zoom);
 L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
 const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
-layer.style=activeStyle;
+layer.style=activeStyle;layer.language=language;
 layer.addTo(map);
+const labelLayer=L.layerGroup().addTo(map);
+const labelMarkers=new Map();
+layer.on('artfeatures',scheduleFeatures);
 const marker=L.marker([selected.lat,selected.lng],{icon:L.divIcon({className:'map-pin',html:'<span class="pin-core"></span>',iconSize:[30,40],iconAnchor:[15,39]}),keyboard:false}).addTo(map);
 function refreshStatus(){
  const el=$('map-status'),s=mapStatus,loading=s.pending>0,err=s.failed>0;
@@ -80,8 +87,9 @@ function translate(){
  $('language').setAttribute('aria-label',language==='vi'?'Switch to English':'Chuyển sang tiếng Việt');
  for(const [id,k] of [['zoom-in','zoomIn'],['zoom-out','zoomOut'],['locate','location'],['fit-vietnam','fitVietnam']]){$(id).setAttribute('aria-label',t(k));$(id).title=t(k);}
  $('map').setAttribute('aria-label',t('mapTitle'));
+ $('toggle-labels').title=t('showLabels');$('toggle-labels').setAttribute('aria-label',t('showLabels'));$('toggle-labels').setAttribute('aria-pressed',String(labelsOn));
  $('source-link').href=SOURCE_LINK;$('source-link').textContent=CREDIT;
- renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();refreshStatus();
+ renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();refreshLabels();refreshStatus();
 }
 function named(p){return p[language]||p.vi||p.en}
 function renderDestinations(){
@@ -104,6 +112,8 @@ function renderControls(){
 function renderSelected(){
  $('place-name').textContent=named(selected);
  $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
+ $('place-source').hidden=selected.source!=='osm';
+ $('place-source').textContent=selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
  const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
  $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
 }
@@ -112,46 +122,97 @@ function renderSaved(){
  if(!favorites.length){root.innerHTML=`<p class="panel-note">${t('noneSaved')}</p>`;return;}
  root.innerHTML=favorites.map((p,i)=>`<div class="saved-row"><button data-favorite="${i}"><b>${esc(named(p))}</b><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></button><button class="remove" data-remove="${i}" aria-label="${esc(t('remove'))} ${esc(named(p))}">×</button></div>`).join('');
 }
+function computeSearch(){
+ const curated=searchPlaces(query);
+ if(curated[0]?.id==='coordinates')return curated;
+ const local=localSearch(query,visiblePoints).filter(p=>!curated.some(c=>named(c)===named(p)&&Math.abs(c.lat-p.lat)<0.002&&Math.abs(c.lng-p.lng)<0.002));
+ return [...curated,...local];
+}
 function renderResults(){
  const box=$('search-results');
  box.hidden=!query.trim();
- if(box.hidden){box.replaceChildren();return;}
- const results=searchPlaces(query);
- box.innerHTML=results.length?results.map(p=>`<button class="search-result" data-result="${esc(p.id)}" data-lat="${p.lat}" data-lng="${p.lng}"><span><b>${esc(named(p))}</b><small>${esc(p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))}</small></span>↗</button>`).join(''):`<p>${esc(t('noResult'))}</p>`;
+ if(box.hidden){box.replaceChildren();currentSearch=[];return;}
+ currentSearch=computeSearch();
+ const rows=points=>points.map(p=>'<button class="search-result" data-result="'+esc(p.id)+'"><span><b>'+esc(named(p))+'</b><small>'+esc(p.source==='osm'?categoryLabel(p,language)+' · OSM':p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))+'</small></span>↗</button>').join('');
+ if(!currentSearch.length){box.innerHTML='<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
+ const local=currentSearch.filter(p=>p.source==='osm'),curated=currentSearch.filter(p=>p.source!=='osm');
+ box.innerHTML=(curated.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curated):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'');
+}
+function projectPoint(p){
+ const center=map.getCenter(),lng=p.lng+360*Math.round((center.lng-p.lng)/360);
+ const xy=map.latLngToContainerPoint([p.lat,lng]);
+ return {x:xy.x,y:xy.y,geometry:[p.lat,lng]};
+}
+function refreshFeatures(){
+ const {x:w,y:h}=map.getSize(),parts=layer.featuresAt(map.getZoom());
+ visiblePoints=uniquePoints(parts.flatMap(t=>t.points)).filter(p=>{const q=projectPoint(p);return q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h;});
+ renderNearby();renderResults();refreshLabels();
+}
+function scheduleFeatures(){clearTimeout(featureTimer);featureTimer=setTimeout(refreshFeatures,100);}
+function renderNearby(){
+ const box=$('nearby-points');
+ document.querySelectorAll('[data-filter]').forEach(b=>{const on=b.dataset.filter===nearbyFilter;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+ nearbyResults=nearby(visiblePoints,map.getCenter(),nearbyFilter);
+ const failures=mapStatus.failed>0||layer.featuresAt(map.getZoom()).some(t=>t.error);
+ if(!nearbyResults.length){box.innerHTML='<p class="panel-note">'+esc(mapStatus.pending?t('nearbyLoading'):failures?t('nearbyError'):t('nearbyNone'))+'</p>';return;}
+ box.innerHTML=nearbyResults.map(p=>'<button class="nearby-row" data-nearby="'+esc(p.id)+'"><span class="nearby-icon" aria-hidden="true">'+(p.layer==='place'?'◇':'●')+'</span><span><b>'+esc(named(p))+'</b><small>'+esc(categoryLabel(p,language))+' · '+(p.distance<1?Math.round(p.distance*1000)+' m':p.distance.toFixed(1)+' km')+'</small></span><span class="arrow">↗</span></button>').join('')+(failures?'<p class="panel-note">'+t('nearbyError')+'</p>':'');
+}
+function refreshLabels(){
+ $('toggle-labels').setAttribute('aria-pressed',String(labelsOn));
+ visibleLabels=[];
+ // Atlas renders its own localized names independently of the art overlay.
+ $('toggle-labels').disabled=activeStyle==='atlas';
+ if(!labelsOn||activeStyle==='atlas'){labelLayer.clearLayers();labelMarkers.clear();return;}
+ const size=map.getSize(),pin=projectPoint(selected);
+ const small=size.x<500;const keepOut=[{left:0,right:Math.min(210,size.x),top:0,bottom:46},{left:size.x-(small?42:56),right:size.x,top:0,bottom:315},{left:0,right:Math.min(small?157:210,size.x),top:size.y-(small?117:155),bottom:size.y},{left:pin.x-24,right:pin.x+24,top:pin.y-40,bottom:pin.y+15}];
+ visibleLabels=selectMapLabels(visiblePoints,{project:projectPoint,width:size.x,height:size.y,center:map.getCenter(),language,limit:size.x<500?8:17,keepOut});
+ const next=new Set(visibleLabels.map(item=>item.point.id));
+ for(const [id,entry] of labelMarkers)if(!next.has(id)){labelLayer.removeLayer(entry.marker);labelMarkers.delete(id);}
+ for(const item of visibleLabels){
+  const id=item.point.id,old=labelMarkers.get(id);
+  if(old&&old.name===item.name){old.marker.setLatLng(item.geometry);continue;}
+  if(old)labelLayer.removeLayer(old.marker);
+  const icon=L.divIcon({className:'art-place-label',html:'<span class="art-label-text">'+esc(item.name)+'</span>',iconSize:[0,0],iconAnchor:[0,0]});
+  const point=L.marker(item.geometry,{icon,keyboard:true,title:item.name,alt:item.name,bubblingMouseEvents:false}).on('click',()=>choosePlace(item.point,false));
+  point.addTo(labelLayer);labelMarkers.set(id,{name:item.name,marker:point});
+ }
 }
 function choosePlace(p,fly=true){
  selected={...p};marker.setLatLng([p.lat,p.lng]);if(fly)map.setView([p.lat,p.lng],p.zoom||13,{animate:false});
- renderSelected();query='';$('search').value='';renderResults();scheduleLink();
+ renderSelected();query='';$('search').value='';renderResults();scheduleFeatures();scheduleLink();
 }
 function switchTab(tab){
  activeTab=tab;
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
- for(const id of ['explore','style','saved'])$(id+'-panel').hidden=id!==tab;
+ for(const id of ['explore','nearby','style','saved'])$(id+'-panel').hidden=id!==tab;
 }
-function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams);scheduleLink();}
+function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
 function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>{const c=map.getCenter();const hash=encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});history.replaceState(null,'','#'+hash);},140);}
 function shareLink(){const c=map.getCenter();return location.origin+location.pathname+'#'+encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});}
-$('language').addEventListener('click',()=>{language=language==='vi'?'en':'vi';storage.set('artmapvn.lang',language);translate();});
+$('language').addEventListener('click',()=>{language=language==='vi'?'en':'vi';storage.set('artmapvn.lang',language);translate();if(activeStyle==='atlas')layer.setArt(activeStyle,styleParams,language);else layer.language=language;});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)});
 $('destinations').addEventListener('click',e=>{const b=e.target.closest('[data-place]');if(b)choosePlace(PLACES.find(p=>p.id===b.dataset.place))});
 $('styles').addEventListener('click',e=>{const b=e.target.closest('[data-style]');if(b)setArt(b.dataset.style)});
-$('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;if(!k)return;styleParams[k]=e.target.type==='range'?Number(e.target.value):e.target.value;const out=document.querySelector(`[data-output="${k}"]`);if(out)out.textContent=e.target.value;clearTimeout(styleTimer);styleTimer=setTimeout(()=>layer.setArt(activeStyle,styleParams),320);});
-$('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams);});
+$('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;if(!k)return;styleParams[k]=e.target.type==='range'?Number(e.target.value):e.target.value;const out=document.querySelector(`[data-output="${k}"]`);if(out)out.textContent=e.target.value;clearTimeout(styleTimer);styleTimer=setTimeout(()=>layer.setArt(activeStyle,styleParams,language),320);});
+$('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams,language);});
 $('search').addEventListener('input',e=>{query=e.target.value;renderResults()});
-$('search-form').addEventListener('submit',e=>{e.preventDefault();const result=searchPlaces(query);if(result.length===1||result[0]?.id==='coordinates')choosePlace(result[0]);else renderResults();});
-$('search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const result=searchPlaces(query).find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
+$('search-form').addEventListener('submit',e=>{e.preventDefault();const result=computeSearch();if(result.length===1||result[0]?.id==='coordinates')choosePlace(result[0]);else renderResults();});
+$('search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const result=currentSearch.find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
 $('search').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';$('search').value='';renderResults();}});
 $('save-place').addEventListener('click',()=>{const i=favorites.findIndex(p=>p.lat===selected.lat&&p.lng===selected.lng);if(i>=0)favorites.splice(i,1);else favorites.push({...selected});storage.set('artmapvn.favorites',favorites);renderSelected();renderSaved();});
 $('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-favorite],[data-remove]');if(!b)return;if(b.hasAttribute('data-remove')){favorites.splice(Number(b.dataset.remove),1);storage.set('artmapvn.favorites',favorites);renderSaved();renderSelected();}else {const p=favorites[Number(b.dataset.favorite)];if(p)choosePlace(p);}});
 $('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('fit-vietnam').onclick=()=>map.setView([16,106],6);
 $('locate').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));showToast(t('locating'));navigator.geolocation.getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
-$('retry').onclick=()=>layer.setArt(activeStyle,styleParams);
+$('retry').onclick=()=>layer.setArt(activeStyle,styleParams,language);
+$('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();};
+$('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-nearby]');if(b){const p=nearbyResults.find(p=>p.id===b.dataset.nearby);if(p)choosePlace(p,false);}});
+document.querySelector('.nearby-filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){nearbyFilter=b.dataset.filter;renderNearby();}});
 $('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
 map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'Selected spot',lat:latlng.lat,lng:latlng.wrap().lng,zoom:map.getZoom()},false));
-map.on('moveend',scheduleLink);
+map.on('moveend',()=>{scheduleLink();scheduleFeatures();});
 map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
 window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}));
-$('export').onclick=()=>{$('poster-title').value=named(selected);$('export-progress').textContent='';$('export-dialog').showModal();$('poster-title').focus();};
+$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('export-progress').textContent='';$('export-dialog').showModal();$('poster-title').focus();};
 function closeExport(){exportController?.abort();$('export-dialog').close();}
 $('close-export').onclick=closeExport;$('cancel-export').onclick=closeExport;
 $('export-dialog').addEventListener('cancel',()=>exportController?.abort());
@@ -160,7 +221,7 @@ $('export-form').addEventListener('submit',async e=>{
  const controller=new AbortController();exportController=controller;
  $('download').disabled=true;$('export-progress').textContent=t('exportStart');
  try{
- const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},title:$('poster-title').value,language,ratio:Number($('resolution').value),signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
+ const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),title:$('poster-title').value,language,ratio:Number($('resolution').value),signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
  if(controller.signal.aborted)return;
  const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
  $('export-progress').textContent=`${t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;

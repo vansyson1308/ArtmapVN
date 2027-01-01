@@ -15,11 +15,11 @@ npm start
 
 Open **http://127.0.0.1:4173**. The local server binds loopback only. On Windows, after building, double-click `start-artmap.cmd`; on Linux/macOS, run `sh start-artmap.sh`. A packaged preview containing `dist` and `server.mjs` needs only Node.js 24+, not npm dependencies. To develop with live reload use `npm run dev`.
 
-## What works in R1
+## What works in R2
 
 - Real map worldwide using XYZ Web Mercator tile geometry plus Leaflet pan/zoom (z2–15).
-- Vietnam-first destinations with accent-insensitive curated search, coordinate search, click-to-select, optional browser location permission and locally saved places.
-- Five styles from ezu: watercolor, graphite, risograph, stained glass and atlas. Palette/brush params change the actual renderer, not just a CSS filter. Atlas has named streets and places using the upstream English-name recipe.
+- Vietnam-first destinations with accent-insensitive curated search, coordinate search and actual visible tile features, click-to-select, optional browser location permission and locally saved places. The Nearby tab lists places and points of interest indexed directly from the currently visible MVT geometry, with distance from the map center (not the user). It is not a global geocoder, complete POI directory or verified business listing.
+- Five styles from ezu: watercolor, graphite, risograph, stained glass and atlas. Palette/brush params change the actual renderer, not just a CSS filter. Atlas uses actual Vietnamese/English MVT names with language fallback. Other artistic styles offer an optional collision-managed place-label overlay (Aa).
 - One URL fragment carries lat/lng/zoom/style. Palette overrides are session-only in R1. The saved-place list remains inside the browser.
 - Export a real map mosaic as a styled PNG, including coordinates and attribution. 1× and true 2× renderer density. Export uses the current map viewport, not a DOM screenshot; it waits for tiles and stops rather than silently export a failed tile.
 - Responsive desktop and narrow mobile UI, Vietnamese/English switch, clear loading/error states and retry, browser keyboard focus and reduced-motion support.
@@ -42,7 +42,7 @@ For production or sustained use configure your own licensed, Protomaps-compatibl
 - `VITE_ARTMAP_ATTRIBUTION` and `VITE_ARTMAP_SOURCE_LINK` during build to match your provider's required credit.
 - Static-only hosting: set `VITE_ARTMAP_TILE_TEMPLATE` at build time to a permitted CORS-enabled compatible vector source. Default build expects the local server's /api/tiles endpoint. No public deployment is performed by this project.
 
-Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. The database is fetched, not bundled. Search destinations are approximate curated starting coordinates, not a global geocoder or POI directory. There is no live traffic, routing, business opening hours or navigation service. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
+Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. The database is fetched, not bundled. Curated search destinations are approximate starting coordinates. Nearby and visible search use actual named point features at the current zoom from the tile bytes already fetched for rendering; coverage depends on the map source. Names and business status have not been independently verified. There is no live traffic, routing, business opening hours or navigation service. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
 
 - Engine and styles: upstream [ezu](https://github.com/reearth/ezu), MIT OR Apache-2.0.
 - Leaflet: BSD-2-Clause (package license).
@@ -62,4 +62,4 @@ E2E default intercepts tile requests with the upstream test fixture: it verifies
 
 ## Product roadmap
 
-R1 is a usable browser-first product baseline. Next: richer accessible place/feature discovery from actual vector tiles, optional geographic labels on all art styles, smoother transitions, improving Vietnamese label quality, better poster frames and reproducible share state, source configuration, test and release packaging. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.
+R2 adds real tile-based discovery and localized map labels. Next: a distinctive Vietnamese art direction, reproducible shared palette state, print formats, source configuration, smoother transitions, and release packaging. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.
