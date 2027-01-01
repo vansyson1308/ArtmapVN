@@ -6,11 +6,11 @@ export const PAPER_THEMES={
  charcoal:{paper:'#202624',ink:'#f3e8ce',muted:'#d5cbb5',border:'#b69b68',blank:'#343b38'},
  ivory:{paper:'#ffffff',ink:'#292d2d',muted:'#555d5d',border:'#bbbfc0',blank:'#ededed'}
 };
-export function printLayout(bounds,{format='viewport',subtitle='',creditLines=()=>[]}={}){
+export function printLayout(bounds,{format='viewport',subtitle='',journeyLegend='',creditLines=()=>[]}={}){
  const vw=Math.round(bounds.max.x-bounds.min.x),vh=Math.round(bounds.max.y-bounds.min.y);
  if(vw<80||vh<80)throw new Error('Map viewport too small');
  const frame=40,heading=subtitle.trim()?109:90;
- const footerFor=lines=>60+Math.max(0,lines.length-1)*13;
+ const footerFor=lines=>60+Math.max(0,lines.length-1)*13+(journeyLegend?17:0);
  let width=vw,height=vh,lines=creditLines(width),footer=footerFor(lines);
  const target=PRINT_FORMATS[format];
  if(target){

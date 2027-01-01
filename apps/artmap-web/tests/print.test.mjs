@@ -21,3 +21,11 @@ test('viewport backward-compatible and narrow view fits or rejects explicitly',(
  for(const f of ['square','portrait','landscape']){const l=printLayout(mobile,{format:f,subtitle:'A',creditLines});assert.ok(l.width<=320&&l.height<=290);}
  assert.throws(()=>printLayout({min:{x:0,y:0},max:{x:40,y:35}},{format:'portrait'}),/too small/);
 });
+
+test('journey legend reserves additional footer while maintaining the requested ratio',()=>{
+ const plain=printLayout(bounds,{format:'square',creditLines});
+ const journey=printLayout(bounds,{format:'square',creditLines,journeyLegend:'Not directions'});
+ assert.equal(journey.fullW,journey.fullH);
+ assert.equal(journey.footer,plain.footer+17);
+ assert.ok(journey.bounds.max.y<=bounds.max.y);
+});

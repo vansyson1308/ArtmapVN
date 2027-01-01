@@ -1,0 +1,11 @@
+# R5 — Journey atelier, geographic measurement and story maps
+
+Parent R4 ac0c45ae392511839cd7f1780afe43eb0864f6bd. Select a curated/real visible MVT place or arbitrary map coordinate, add up to 16 ordered stops, reorder/remove/fit (confirmed clear), save to local storage. Repeated consecutive coordinate is rejected; returning to an earlier point is allowed. Great-circle (Haversine) distance uses mean earth radius 6371 km; sampled great-circle arcs handle dateline and antipodal ambiguity, with latitude bounded to Web Mercator. Dashed ochre connections and numbered markers are deliberately distinct from roads. Visible map overlays and artwork include explicit **not directions** wording. Share view never serializes local journey stops; checkbox controls whether they are printed, and crop safely suppresses partially clipped badges. No additional route-provider requests.
+
+## Evidence
+- Node 24.24.0 Debian, **20/20 unit tests** incl. validation, capacity/reorder/duplicate handling, dateline crossing (~222.39 km for 179° to -179° at equator), antipodal/high-latitude finiteness, exact finished print ratio with extra journey legend. Vite production build 28 modules.
+- Chromium 159, **7/7 final production fixture browser tests** (1.1 min), including mobile 320×568 and all prior flows. New journey test: add 3 points, reject consecutive repeat, reorder changes total, fit, reload persistence independent of share URL, preview include/exclude exact restoration, square PNG export, remove and clear confirmation.
+- Actual live Hanoi production browser: **1/1 20.7 s** (23.2 s total) before final nav spacing refinement; same 3-stop flow using actual preview geodata. Inspected screenshot and real watercolor poster: 1.8 km air-distance journey with numbered stops, visible non-routing legend and OSM attribution. It is not a route along roads.
+- Local journey details are stored in browser; only the chosen print contains them. A route engine would need proper topology and an authorized dataset/provider. Preview tiles are not used as a road graph.
+
+R3 exact web CI push 53195964387 and PR 53195972937 **success**, inherited CI 53195972923 still queued. R5 is staged rather than cancelling prior checks.

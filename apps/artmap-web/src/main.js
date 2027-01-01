@@ -6,6 +6,7 @@ import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {readJourney,addStop,moveStop,journeyKm,journeyLegs,fitJourney,formatKm,MAX_STOPS} from './journey.js';
 import {makePoster,previewPoster} from './poster.js';
 import {localSearch,nearby,uniquePoints,categoryLabel,selectMapLabels} from './feature-query.js';
 
@@ -15,6 +16,8 @@ const TEXT={
 };
 Object.assign(TEXT.vi,{subtitle:'Dòng phụ (tùy chọn)',format:'Tỉ lệ tranh hoàn chỉnh',viewport:'Theo góc nhìn',square:'Vuông · 1:1',portrait:'Dọc · 4:5',landscape:'Ngang · 3:2',paper:'Khung giấy',cream:'Giấy kem',charcoal:'Than đen',ivory:'Trắng',preview:'Xem trước bố cục · cắt giữa vùng đang xem',previewUnavailable:'Chưa xem trước được bố cục'});
 Object.assign(TEXT.en,{subtitle:'Subtitle (optional)',format:'Finished print aspect',viewport:'Current view',square:'Square · 1:1',portrait:'Portrait · 4:5',landscape:'Landscape · 3:2',paper:'Paper frame',cream:'Cream',charcoal:'Charcoal',ivory:'White',preview:'Layout preview · center crop of map view',previewUnavailable:'Layout preview unavailable'});
+Object.assign(TEXT.vi,{journey:'Hành trình',addStop:'Thêm điểm',journeyTitle:'Hành trình của bạn',journeyHint:'Chọn địa danh hoặc chạm bản đồ, rồi thêm điểm dừng.',journeyScope:'Nối theo đường chim bay, không phải đường đi bộ/lái xe.',journeyEmpty:'Chưa có điểm dừng.',journeyFit:'Xem toàn hành trình',journeyClear:'Xóa hành trình',journeyClearConfirm:'Xóa tất cả điểm dừng?',journeyLimit:'Tối đa 16 điểm; điểm liên tiếp không được trùng.',journeyAdded:'Đã thêm điểm dừng',journeyDistance:'Tổng đường chim bay',journeyUp:'Đưa lên',journeyDown:'Đưa xuống',journeyRemove:'Bỏ điểm',journeyPrint:'In hành trình (đường chim bay)',journeyLocal:'Chỉ lưu trên thiết bị này. Chia sẻ góc nhìn không gửi điểm dừng.',journeyLegend:'Đường chim bay · không chỉ đường',journeyStops:'điểm'});
+Object.assign(TEXT.en,{journey:'Journey',addStop:'Add stop',journeyTitle:'Your journey',journeyHint:'Choose a place or tap the map, then add a stop.',journeyScope:'Great-circle connections, not walking or driving directions.',journeyEmpty:'No stops yet.',journeyFit:'Fit journey',journeyClear:'Clear journey',journeyClearConfirm:'Remove all journey stops?',journeyLimit:'Up to 16 stops; consecutive duplicates are not added.',journeyAdded:'Stop added',journeyDistance:'Total air distance',journeyUp:'Move up',journeyDown:'Move down',journeyRemove:'Remove stop',journeyPrint:'Print journey (air distance)',journeyLocal:'Stored on this device. Share view does not send journey stops.',journeyLegend:'Air distance · not directions',journeyStops:'stops'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -27,6 +30,7 @@ const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
+let journey=readJourney(storage.get('artmapvn.journey',[]));
 const app=$('app');
 app.innerHTML=`
 <header class="topbar">
@@ -43,7 +47,7 @@ app.innerHTML=`
       <button id="toggle-labels" class="map-control label-toggle" type="button" aria-pressed="true" aria-label="Place labels"><span aria-hidden="true">Aa</span></button>
       <div class="zoom-control"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
     </div>
-    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><small id="place-source" hidden></small><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button></div>
+    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><small id="place-source" hidden></small><div class="place-actions"><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button><button id="add-stop" type="button" class="save-btn journey-add" data-i18n="addStop"></button></div></div>
     <div class="map-credit"><a id="source-link" target="_blank" rel="noopener noreferrer"></a> · <button id="about" type="button" data-i18n="about"></button></div>
   </section>
   <aside class="studio" aria-label="Art studio">
@@ -52,15 +56,16 @@ app.innerHTML=`
     <form id="search-form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="search" aria-label="Search places"><button type="submit" title="Search">↵</button></form>
     <div class="search-hint" data-i18n="searchHint"></div>
     <div id="search-results" class="search-results" hidden aria-live="polite"></div>
-    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="nearby" data-i18n="nearby"></button><button data-tab="style" data-i18n="style"></button><button data-tab="saved" data-i18n="saved"></button></nav>
+    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="nearby" data-i18n="nearby"></button><button data-tab="style" data-i18n="style"></button><button data-tab="journey" data-i18n="journey"></button><button data-tab="saved" data-i18n="saved"></button></nav>
     <section id="explore-panel" class="panel"><h2 data-i18n="destinations"></h2><div id="destinations" class="destinations"></div><div class="panel-note" data-i18n="choose"></div></section>
     <section id="nearby-panel" class="panel" hidden><h2 data-i18n="nearbyTitle"></h2><p class="nearby-scope" data-i18n="nearbyScope"></p><div class="nearby-filters" aria-label="Nearby filter"><button data-filter="all" class="active" data-i18n="all"></button><button data-filter="place" data-i18n="places"></button><button data-filter="poi" data-i18n="poi"></button></div><div id="nearby-points" class="nearby-points" aria-live="polite"></div><p class="panel-note" data-i18n="labelLimit"></p></section>
     <section id="style-panel" class="panel" hidden><h2 data-i18n="style"></h2><div class="style-grid" id="styles"></div><div class="controls-head"><h2 data-i18n="studio"></h2><button id="reset-style" data-i18n="reset"></button></div><div id="style-controls"></div></section>
+    <section id="journey-panel" class="panel" hidden><div class="journey-head"><h2 data-i18n="journeyTitle"></h2><span id="journey-count" class="journey-count"></span></div><p class="nearby-scope" data-i18n="journeyHint"></p><div class="journey-summary"><small data-i18n="journeyDistance"></small><strong id="journey-total">0 m</strong><p data-i18n="journeyScope"></p></div><ol id="journey-stops" class="journey-stops" aria-live="polite"></ol><div class="journey-actions"><button id="journey-fit" type="button" data-i18n="journeyFit"></button><button id="journey-clear" type="button" data-i18n="journeyClear"></button></div><p class="panel-note" data-i18n="journeyLocal"></p></section>
     <section id="saved-panel" class="panel" hidden><h2 data-i18n="savedPlaces"></h2><div id="saved-places"></div></section>
     <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
   </aside>
 </main>
-<dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label data-i18n="subtitle" for="poster-subtitle"></label><input id="poster-subtitle" maxlength="90"><div class="print-selects"><div><label for="poster-format" data-i18n="format"></label><select id="poster-format"><option value="viewport" data-i18n="viewport"></option><option value="square" data-i18n="square"></option><option value="portrait" data-i18n="portrait"></option><option value="landscape" data-i18n="landscape"></option></select></div><div><label for="poster-paper" data-i18n="paper"></label><select id="poster-paper"><option value="cream" data-i18n="cream"></option><option value="charcoal" data-i18n="charcoal"></option><option value="ivory" data-i18n="ivory"></option></select></div><div><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select></div></div><div class="print-preview"><canvas id="poster-preview" aria-label="Layout preview"></canvas><small data-i18n="preview"></small><small id="poster-size" role="status"></small></div><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
+<dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label data-i18n="subtitle" for="poster-subtitle"></label><input id="poster-subtitle" maxlength="90"><div class="print-selects"><div><label for="poster-format" data-i18n="format"></label><select id="poster-format"><option value="viewport" data-i18n="viewport"></option><option value="square" data-i18n="square"></option><option value="portrait" data-i18n="portrait"></option><option value="landscape" data-i18n="landscape"></option></select></div><div><label for="poster-paper" data-i18n="paper"></label><select id="poster-paper"><option value="cream" data-i18n="cream"></option><option value="charcoal" data-i18n="charcoal"></option><option value="ivory" data-i18n="ivory"></option></select></div><div><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select></div></div><label id="journey-print-row" class="journey-print" hidden><input type="checkbox" id="journey-print"><span data-i18n="journeyPrint"></span></label><div class="print-preview"><canvas id="poster-preview" aria-label="Layout preview"></canvas><small data-i18n="preview"></small><small id="poster-size" role="status"></small></div><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
 <dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
 <div id="toast" class="toast" role="status" hidden></div>`;
 const painter=new Painter();
@@ -70,6 +75,7 @@ L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
 const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
 layer.style=activeStyle;layer.params={...styleParams};layer.language=language;
 layer.addTo(map);
+const journeyLayer=L.layerGroup().addTo(map);
 const labelLayer=L.layerGroup().addTo(map);
 const labelMarkers=new Map();
 layer.on('artfeatures',scheduleFeatures);
@@ -92,7 +98,7 @@ function translate(){
  $('map').setAttribute('aria-label',t('mapTitle'));
  $('toggle-labels').title=t('showLabels');$('toggle-labels').setAttribute('aria-label',t('showLabels'));$('toggle-labels').setAttribute('aria-pressed',String(labelsOn));
  $('source-link').href=SOURCE_LINK;$('source-link').textContent=CREDIT;
- renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();refreshLabels();refreshStatus();
+ renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();renderJourney();refreshLabels();refreshStatus();
 }
 function named(p){return p[language]||p.vi||p.en}
 function renderDestinations(){
@@ -168,6 +174,7 @@ function refreshLabels(){
  if(!labelsOn||activeStyle==='atlas'){labelLayer.clearLayers();labelMarkers.clear();return;}
  const size=map.getSize(),pin=projectPoint(selected);
  const small=size.x<500;const keepOut=[{left:0,right:Math.min(210,size.x),top:0,bottom:46},{left:size.x-(small?42:56),right:size.x,top:0,bottom:315},{left:0,right:Math.min(small?157:210,size.x),top:size.y-(small?117:155),bottom:size.y},{left:pin.x-24,right:pin.x+24,top:pin.y-40,bottom:pin.y+15}];
+ for(const stop of journey){const q=projectPoint(stop);keepOut.push({left:q.x-18,right:q.x+18,top:q.y-18,bottom:q.y+18});}
  visibleLabels=selectMapLabels(visiblePoints,{project:projectPoint,width:size.x,height:size.y,center:map.getCenter(),language,limit:size.x<500?8:17,keepOut});
  const next=new Set(visibleLabels.map(item=>item.point.id));
  for(const [id,entry] of labelMarkers)if(!next.has(id)){labelLayer.removeLayer(entry.marker);labelMarkers.delete(id);}
@@ -187,8 +194,42 @@ function choosePlace(p,fly=true){
 function switchTab(tab){
  activeTab=tab;
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
- for(const id of ['explore','nearby','style','saved'])$(id+'-panel').hidden=id!==tab;
+ for(const id of ['explore','nearby','style','journey','saved'])$(id+'-panel').hidden=id!==tab;
 }
+function renderJourney(){
+ const root=$('journey-stops');
+ $('journey-count').textContent=journey.length+' / '+MAX_STOPS;
+ $('journey-total').textContent=formatKm(journeyKm(journey),language);
+ $('journey-fit').disabled=!journey.length;$('journey-clear').disabled=!journey.length;
+ root.innerHTML=journey.length?journey.map((p,i)=>'<li><span class="stop-number">'+(i+1)+'</span><button class="stop-place" data-stop="'+i+'"><b>'+esc(named(p))+'</b><small>'+p.lat.toFixed(4)+', '+p.lng.toFixed(4)+'</small></button><div class="stop-actions"><button data-up="'+i+'" aria-label="'+esc(t('journeyUp')+' '+(i+1))+'" '+(i===0?'disabled':'')+'>↑</button><button data-down="'+i+'" aria-label="'+esc(t('journeyDown')+' '+(i+1))+'" '+(i===journey.length-1?'disabled':'')+'>↓</button><button data-delete="'+i+'" aria-label="'+esc(t('journeyRemove')+' '+(i+1))+'">×</button></div></li>').join(''):'<li class="panel-note">'+esc(t('journeyEmpty'))+'</li>';
+ drawJourney();
+}
+function drawJourney(){
+ journeyLayer.clearLayers();
+ const center=map.getCenter();
+ for(const leg of journeyLegs(journey,center.lng)){
+  L.polyline(leg,{color:'#fbf6e6',weight:6,opacity:.93,dashArray:'7 8',interactive:false}).addTo(journeyLayer);
+  L.polyline(leg,{color:'#a84828',weight:3,opacity:1,dashArray:'7 8',interactive:false}).addTo(journeyLayer);
+ }
+ journey.forEach((p,i)=>{
+  const lng=p.lng+360*Math.round((center.lng-p.lng)/360);
+  const icon=L.divIcon({className:'journey-marker',html:'<span>'+(i+1)+'</span>',iconSize:[26,26],iconAnchor:[13,13]});
+  L.marker([p.lat,lng],{icon,title:named(p),alt:named(p),zIndexOffset:70}).on('click',()=>choosePlace({...p,id:'journey-'+i,zoom:map.getZoom()},false)).addTo(journeyLayer);
+ });
+}
+function updateJourney(next){
+ journey=next;storage.set('artmapvn.journey',journey);renderJourney();refreshLabels();
+}
+$('add-stop').onclick=()=>{const next=addStop(journey,selected);if(next===journey){showToast(t('journeyLimit'));return;}updateJourney(next);switchTab('journey');showToast(t('journeyAdded'));};
+$('journey-stops').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.stop!==undefined){const i=Number(b.dataset.stop),p=journey[i];if(p)choosePlace({...p,id:'journey-'+i,zoom:Math.max(map.getZoom(),13)});return;}
+ if(b.dataset.up!==undefined)updateJourney(moveStop(journey,Number(b.dataset.up),-1));
+ if(b.dataset.down!==undefined)updateJourney(moveStop(journey,Number(b.dataset.down),1));
+ if(b.dataset.delete!==undefined)updateJourney(journey.filter((_,i)=>i!==Number(b.dataset.delete)));
+};
+$('journey-fit').onclick=()=>{const pts=fitJourney(journey,map.getCenter().lng);if(pts.length===1)map.setView(pts[0],Math.max(map.getZoom(),13));else if(pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[45,45],maxZoom:15,animate:false});};
+$('journey-clear').onclick=()=>{if(journey.length&&window.confirm(t('journeyClearConfirm')))updateJourney([]);};
 function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
 function currentHash(){const c=map.getCenter();return encodeView({lat:c.lat,lng:c.wrap().lng,zoom:map.getZoom(),style:activeStyle,params:styleParams,language,labels:labelsOn},byStyle[activeStyle]);}
 function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>history.replaceState(null,'','#'+currentHash()),140);}
@@ -213,11 +254,14 @@ $('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-
 document.querySelector('.nearby-filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){nearbyFilter=b.dataset.filter;renderNearby();}});
 $('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
 map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'Selected spot',lat:latlng.lat,lng:latlng.wrap().lng,zoom:map.getZoom()},false));
-map.on('moveend',()=>{scheduleLink();scheduleFeatures();});
+map.on('moveend',()=>{drawJourney();scheduleLink();scheduleFeatures();});
 map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
 window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}));
 function printOptions(){
- return {title:$('poster-title').value,subtitle:$('poster-subtitle').value,format:$('poster-format').value,paper:$('poster-paper').value,labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),ratio:Number($('resolution').value)};
+ const show=$('journey-print').checked&&journey.length>0;
+ const center=map.getCenter(),project=([lat,lng])=>{const q=map.latLngToContainerPoint([lat,lng]);return {x:q.x,y:q.y};};
+ const journeyPrint=show?{legs:journeyLegs(journey,center.lng).map(leg=>leg.map(project)),stops:journey.map((p,i)=>({...projectPoint(p),number:i+1})),legend:t('journeyLegend')+' · '+formatKm(journeyKm(journey),language)+' · '+journey.length+' '+t('journeyStops')}:null;
+ return {journey:journeyPrint,title:$('poster-title').value,subtitle:$('poster-subtitle').value,format:$('poster-format').value,paper:$('poster-paper').value,labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),ratio:Number($('resolution').value)};
 }
 function refreshPrint(){
  if(!$('export-dialog').open||exportController)return;
@@ -228,7 +272,7 @@ function refreshPrint(){
   $('poster-size').textContent=(layout.fullW*opts.ratio)+' × '+(layout.fullH*opts.ratio)+' px';
  }catch{$('poster-preview').hidden=true;$('poster-size').textContent=t('previewUnavailable');}
 }
-$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
+$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('journey-print-row').hidden=!journey.length;$('journey-print').checked=journey.length>0;$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
 $('export-form').addEventListener('input',refreshPrint);
 window.addEventListener('resize',()=>setTimeout(refreshPrint,200));
 function closeExport(){exportController?.abort();$('export-dialog').close();}

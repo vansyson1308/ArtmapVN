@@ -33,7 +33,7 @@ function startArt(canvas,layout,theme,ratio){
  ctx.fillStyle=theme.blank;ctx.fillRect(frame,heading,width,height);
  return ctx;
 }
-function finishArt(ctx,layout,theme,{labels=[],title,subtitle='',center,zoom,style}){
+function finishArt(ctx,layout,theme,{labels=[],title,subtitle='',center,zoom,style,journey}){
  const {frame,heading,width,height,offsetX,offsetY}=layout;
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 11px system-ui';ctx.lineJoin='round';ctx.lineWidth=3.5;
  for(const label of labels){
@@ -43,6 +43,22 @@ function finishArt(ctx,layout,theme,{labels=[],title,subtitle='',center,zoom,sty
   if(x-half<0||x+half>width||y<9||y>height-9)continue;
   ctx.strokeStyle='#fffdf6';ctx.strokeText(text,frame+x,heading+y,208);
   ctx.fillStyle='#213d34';ctx.fillText(text,frame+x,heading+y,208);
+ }
+ if(journey){
+  // Dashed connections deliberately distinct from roads. Canvas clip applies
+  // to the whole path; only complete numbered stop badges are drawn.
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash([7,8]);
+  for(const leg of journey.legs??[]){
+   if(leg.length<2)continue;
+   ctx.beginPath();leg.forEach((p,i)=>{const x=frame+p.x-offsetX,y=heading+p.y-offsetY;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+   ctx.strokeStyle='#fffdf6';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#a84828';ctx.lineWidth=3;ctx.stroke();
+  }
+  ctx.setLineDash([]);ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const stop of journey.stops??[]){
+   const x=stop.x-offsetX,y=stop.y-offsetY;
+   if(x<14||x>width-14||y<14||y>height-14)continue;
+   ctx.beginPath();ctx.arc(frame+x,heading+y,12,0,2*Math.PI);ctx.fillStyle='#a84828';ctx.fill();ctx.strokeStyle='#fffdf6';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fffdf6';ctx.fillText(String(stop.number),frame+x,heading+y);
+  }
  }
  ctx.restore();ctx.textAlign='start';ctx.textBaseline='alphabetic';
  ctx.strokeStyle=theme.border;ctx.lineWidth=1;ctx.strokeRect(frame,heading,width,height);
@@ -54,12 +70,13 @@ function finishArt(ctx,layout,theme,{labels=[],title,subtitle='',center,zoom,sty
  if(subtitle.trim()){ctx.fillStyle=theme.muted;ctx.font='italic 14px Georgia, serif';ctx.fillText(subtitle.trim().slice(0,90),frame,91,width);}
  ctx.fillStyle=theme.muted;ctx.font='12px system-ui';
  ctx.fillText(center.lat.toFixed(4)+'°, '+center.lng.toFixed(4)+'°  /  Z'+zoom+'  /  '+style.toUpperCase(),frame,heading+height+22,width);
- ctx.font='10px system-ui';layout.creditLines.forEach((line,i)=>ctx.fillText(line,frame,heading+height+41+i*13,width));
+ if(journey?.legend){ctx.font='600 10px system-ui';ctx.fillText(journey.legend,frame,heading+height+39,width);}
+ ctx.font='10px system-ui';layout.creditLines.forEach((line,i)=>ctx.fillText(line,frame,heading+height+41+i*13+(journey?.legend?17:0),width));
 }
 /** Lightweight live layout preview from ready canvas tiles only, not the export source.
  * It does not request extra tiles. Blank/error regions remain visibly blank. */
-export function previewPoster({canvas,map,style,labels,title,subtitle='',format='viewport',paper='cream'}){
- const layout=layoutFor(map,{format,subtitle}),theme=PAPER_THEMES[paper]??PAPER_THEMES.cream;
+export function previewPoster({canvas,map,style,labels,title,subtitle='',format='viewport',paper='cream',journey=null}){
+ const layout=layoutFor(map,{format,subtitle,journeyLegend:journey?.legend}),theme=PAPER_THEMES[paper]??PAPER_THEMES.cream;
  const ctx=startArt(canvas,layout,theme,Math.min(1,340/layout.fullW,200/layout.fullH));
  const root=map.getContainer(),rect=root.getBoundingClientRect();
  for(const tile of root.querySelectorAll('canvas[data-status="ready"].leaflet-tile-loaded')){
@@ -67,11 +84,11 @@ export function previewPoster({canvas,map,style,labels,title,subtitle='',format=
   if(r.width<=0||r.height<=0)continue;
   ctx.drawImage(tile,layout.frame+r.left-rect.left-layout.offsetX,layout.heading+r.top-rect.top-layout.offsetY,r.width,r.height);
  }
- finishArt(ctx,layout,theme,{labels,title,subtitle,style,center:map.getCenter(),zoom:map.getZoom()});
+ finishArt(ctx,layout,theme,{labels,title,subtitle,style,center:map.getCenter(),zoom:map.getZoom(),journey});
  return layout;
 }
-export async function makePoster({map,painter,style,params,labels=[],title,subtitle='',format='viewport',paper='cream',language='vi',ratio=1,onProgress,signal}){
- const zoom=map.getZoom(),center=map.getCenter(),layout=layoutFor(map,{format,subtitle}),theme=PAPER_THEMES[paper]??PAPER_THEMES.cream;
+export async function makePoster({map,painter,style,params,labels=[],title,subtitle='',format='viewport',paper='cream',language='vi',ratio=1,onProgress,signal,journey=null}){
+ const zoom=map.getZoom(),center=map.getCenter(),layout=layoutFor(map,{format,subtitle,journeyLegend:journey?.legend}),theme=PAPER_THEMES[paper]??PAPER_THEMES.cream;
  const {bounds,frame,heading,fullW,fullH}=layout;
  const tiles=viewportTiles(bounds,zoom);
  if(!tiles.length||tiles.length>40)throw new Error(language==='vi'?'Khung bản đồ quá lớn. Thu nhỏ cửa sổ hoặc thử lại.':'The viewport is too large. Resize the window and try again.');
@@ -91,7 +108,7 @@ export async function makePoster({map,painter,style,params,labels=[],title,subti
   }));
  }
  if(failed===tiles.length)throw new Error(language==='vi'?'Không có dữ liệu địa lý trong khung này.':'No geographical data for this viewport.');
- finishArt(ctx,layout,theme,{labels,title,subtitle,center,zoom,style});
+ finishArt(ctx,layout,theme,{labels,title,subtitle,center,zoom,style,journey});
  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Export failed')),'image/png'));
  return {blob,width:canvas.width,height:canvas.height,empty:failed,tiles:tiles.length};
 }
