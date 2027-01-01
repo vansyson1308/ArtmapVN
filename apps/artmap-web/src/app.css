@@ -56,3 +56,4 @@
 .tabs{gap:2px;overflow-x:auto;scrollbar-width:thin}
 .tabs button{flex:1 0 auto;padding-left:5px;padding-right:5px;min-width:max-content}
 @media(max-width:420px){.tabs button{padding-left:4px;padding-right:4px;font-size:10px}}
+.road-actions{margin:8px 0 3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.road-actions button{padding:7px 9px;border:1px solid #a4bcb8;color:#086b75;border-radius:6px;background:#eff5f0;font-size:11px;font-weight:650}.road-actions button:disabled{opacity:.45}.road-actions button[hidden]{display:none}.road-actions p{flex-basis:100%;margin:2px 0 0}.journey-summary #road-time:not([hidden]){display:block;color:#086b75;margin-top:6px;font-weight:700}

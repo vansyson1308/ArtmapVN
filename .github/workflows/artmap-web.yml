@@ -40,8 +40,13 @@ jobs:
           path: |
             apps/artmap-web/dist
             apps/artmap-web/server.mjs
+            apps/artmap-web/routing.mjs
+            apps/artmap-web/ROUTING.md
+            apps/artmap-web/tools/extract-hanoi-roads.py
             apps/artmap-web/README.md
             apps/artmap-web/start-artmap.cmd
             apps/artmap-web/start-artmap.sh
+            apps/artmap-web/start-artmap-hanoi.cmd
+            apps/artmap-web/start-artmap-hanoi.sh
             LICENSE-APACHE
             LICENSE-MIT

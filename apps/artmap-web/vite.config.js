@@ -10,7 +10,7 @@ export default defineConfig({
     configureServer(server) {
       const handler=createServer().listeners('request')[0];
       server.middlewares.use((req,res,next)=>{
-        if(req.url?.startsWith('/api/tiles/'))return handler(req,res);
+        if(req.url?.startsWith('/api/'))return handler(req,res);
         next();
       });
     }

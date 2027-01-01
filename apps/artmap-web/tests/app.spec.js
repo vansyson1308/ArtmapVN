@@ -239,3 +239,53 @@ test('journey adds real places, reorders, persists privately, fits and prints an
  page.once('dialog',d=>d.accept());await page.locator('#journey-clear').click();await expect(page.locator('#journey-count')).toHaveText('0 / 16');
  expect(errors).toEqual([]);
 });
+
+test('optional car route only on explicit request and clears when stops change',async({page})=>{
+ const liveRoad=process.env.ARTMAP_ROAD_LIVE==='1',sent=[];
+ if(!liveRoad){
+  await page.route('**/api/capabilities',r=>r.fulfill({json:{route:true,routeMode:'car'}}));
+  await page.route('**/api/route',r=>{
+   const body=r.request().postDataJSON();sent.push(body);
+   return r.fulfill({json:{code:'Ok',mode:'car',distanceMeters:1500,durationSeconds:480,geometry:[[21.0285,105.8542],[21.0320,105.8542],[21.0355,105.85]],waypoints:body.stops.map(p=>({...p,snapMeters:1}))}});
+  });
+ }
+ const requests=[];page.on('request',r=>{if(r.url().endsWith('/api/route'))requests.push(r.postDataJSON());});
+ const responsePromise=page.waitForResponse(r=>r.url().endsWith('/api/route'),{timeout:120000});
+ await setup(page,{width:1080,height:720});await waitPaint(page);
+ await page.locator('#add-stop').click();
+ await page.locator('#search').fill('21.0355,105.8500');await page.locator('#search-form button').click();await page.locator('#add-stop').click();
+ await expect(page.locator('#road-calculate')).toBeEnabled({timeout:10000});
+ expect(requests).toHaveLength(0);
+ await page.locator('#road-calculate').click();
+ await expect(page.locator('#journey-distance-label')).toContainText('OSRM',{timeout:20000});
+ await expect(page.locator('#road-time')).toContainText('ước tính');
+ await expect(page.locator('#journey-scope')).toContainText('Không có giao thông trực tiếp');
+ expect(requests).toHaveLength(1);expect(requests[0]).toEqual({stops:[{lat:21.0285,lng:105.8542},{lat:21.0355,lng:105.85}]});
+ if(!liveRoad)expect(sent).toEqual(requests);
+ const data=await (await responsePromise).json();
+ expect(data.distanceMeters).toBeGreaterThan(0);expect(data.geometry.length).toBeGreaterThan(2);
+ await page.locator('#journey-fit').click();await waitPaint(page);
+ await shot(page,'hanoi-road-route.png');
+ await page.locator('#export').click();await expect(page.locator('#journey-print-row')).toContainText('OSRM');
+ await page.locator('#poster-title').fill('Hà Nội · tuyến ô tô');await page.locator('#poster-subtitle').fill('Bản đồ hành trình từ OpenStreetMap');
+ const result=page.waitForEvent('download',{timeout:120000});await page.locator('#download').click();const file=await result;
+ if(process.env.ARTMAP_OUTPUT_DIR)await file.saveAs(path.join(process.env.ARTMAP_OUTPUT_DIR,'Hanoi-Road-Journey.png'));
+ await page.locator('#close-export').click();
+ await page.locator('[data-delete="1"]').click();await expect(page.locator('#road-time')).toBeHidden();
+ await expect(page.locator('#journey-distance-label')).toContainText('đường chim bay');
+ await expect(page.locator('#road-calculate')).toBeDisabled();
+});
+
+test('NoRoute does not masquerade as a road route',async({page})=>{
+ await page.route('**/api/capabilities',r=>r.fulfill({json:{route:true,routeMode:'car'}}));
+ await page.route('**/api/route',r=>r.fulfill({status:422,json:{code:'NoRoute'}}));
+ await setup(page,{width:500,height:600});await waitPaint(page);
+ await page.locator('#add-stop').click();
+ await page.locator('#search').fill('21.0355,105.8500');await page.locator('#search-form button').click();
+ await page.locator('#add-stop').click();await expect(page.locator('#road-calculate')).toBeEnabled();
+ const distance=await page.locator('#journey-total').innerText();
+ await page.locator('#road-calculate').click();
+ await expect(page.locator('#road-status')).toContainText('Không tìm được tuyến');
+ await expect(page.locator('#journey-distance-label')).toContainText('đường chim bay');
+ await expect(page.locator('#journey-total')).toHaveText(distance);await expect(page.locator('#road-time')).toBeHidden();
+});

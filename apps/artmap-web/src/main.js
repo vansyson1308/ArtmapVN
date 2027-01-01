@@ -6,6 +6,7 @@ import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {roadGeometry,routeTime,routeCapability,requestRoadRoute} from './road-route.js';
 import {readJourney,addStop,moveStop,journeyKm,journeyLegs,fitJourney,formatKm,MAX_STOPS} from './journey.js';
 import {makePoster,previewPoster} from './poster.js';
 import {localSearch,nearby,uniquePoints,categoryLabel,selectMapLabels} from './feature-query.js';
@@ -18,6 +19,8 @@ Object.assign(TEXT.vi,{subtitle:'Dòng phụ (tùy chọn)',format:'Tỉ lệ tr
 Object.assign(TEXT.en,{subtitle:'Subtitle (optional)',format:'Finished print aspect',viewport:'Current view',square:'Square · 1:1',portrait:'Portrait · 4:5',landscape:'Landscape · 3:2',paper:'Paper frame',cream:'Cream',charcoal:'Charcoal',ivory:'White',preview:'Layout preview · center crop of map view',previewUnavailable:'Layout preview unavailable'});
 Object.assign(TEXT.vi,{journey:'Hành trình',addStop:'Thêm điểm',journeyTitle:'Hành trình của bạn',journeyHint:'Chọn địa danh hoặc chạm bản đồ, rồi thêm điểm dừng.',journeyScope:'Nối theo đường chim bay, không phải đường đi bộ/lái xe.',journeyEmpty:'Chưa có điểm dừng.',journeyFit:'Xem toàn hành trình',journeyClear:'Xóa hành trình',journeyClearConfirm:'Xóa tất cả điểm dừng?',journeyLimit:'Tối đa 16 điểm; điểm liên tiếp không được trùng.',journeyAdded:'Đã thêm điểm dừng',journeyDistance:'Tổng đường chim bay',journeyUp:'Đưa lên',journeyDown:'Đưa xuống',journeyRemove:'Bỏ điểm',journeyPrint:'In hành trình (đường chim bay)',journeyLocal:'Chỉ lưu trên thiết bị này. Chia sẻ góc nhìn không gửi điểm dừng.',journeyLegend:'Đường chim bay · không chỉ đường',journeyStops:'điểm'});
 Object.assign(TEXT.en,{journey:'Journey',addStop:'Add stop',journeyTitle:'Your journey',journeyHint:'Choose a place or tap the map, then add a stop.',journeyScope:'Great-circle connections, not walking or driving directions.',journeyEmpty:'No stops yet.',journeyFit:'Fit journey',journeyClear:'Clear journey',journeyClearConfirm:'Remove all journey stops?',journeyLimit:'Up to 16 stops; consecutive duplicates are not added.',journeyAdded:'Stop added',journeyDistance:'Total air distance',journeyUp:'Move up',journeyDown:'Move down',journeyRemove:'Remove stop',journeyPrint:'Print journey (air distance)',journeyLocal:'Stored on this device. Share view does not send journey stops.',journeyLegend:'Air distance · not directions',journeyStops:'stops'});
+Object.assign(TEXT.vi,{styleTab:'Nét vẽ',roadRoute:'Tính tuyến ô tô',roadAir:'Chỉ hiện đường chim bay',roadEstimate:'Tuyến ô tô tham khảo · OSRM',roadScope:'Ước tính từ OSM; ghép điểm vào đường trong 100 m. Không có giao thông trực tiếp, hãy tuân thủ chỉ dẫn tại chỗ.',roadDisabled:'Tuyến ô tô cần máy chủ OSRM do người vận hành cấu hình.',roadConsent:'Chỉ khi bấm tính tuyến, tọa độ điểm dừng được gửi tới máy chủ OSRM đã cấu hình.',roadLoading:'Đang tính tuyến…',roadNoRoute:'Không tìm được tuyến phù hợp trong phạm vi điểm dừng (100 m).',roadError:'Không tính được tuyến; vẫn giữ đường chim bay.',roadTime:'Thời gian ước tính',roadPrint:'Tuyến ô tô tham khảo · OSRM / OSM',roadLegend:'Tuyến ô tô tham khảo · không có giao thông trực tiếp'});
+Object.assign(TEXT.en,{styleTab:'Styles',roadRoute:'Calculate car route',roadAir:'Show air distance only',roadEstimate:'Estimated car route · OSRM',roadScope:'Estimated from OSM; stops snap to roads within 100 m. No live traffic; follow local signs and conditions.',roadDisabled:'Car routing needs an operator-configured OSRM server.',roadConsent:'Only Calculate sends stop coordinates to the configured OSRM server.',roadLoading:'Calculating route…',roadNoRoute:'No route near the chosen stops (100 m limit).',roadError:'Route unavailable; air-distance journey remains.',roadTime:'Estimated time',roadPrint:'Estimated car route · OSRM / OSM',roadLegend:'Estimated car route · no live traffic'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -30,7 +33,7 @@ const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
-let journey=readJourney(storage.get('artmapvn.journey',[]));
+let journey=readJourney(storage.get('artmapvn.journey',[])),roadEnabled=false,roadCoverage='',roadDate='',road=null,roadController=null,roadMessage='';
 const app=$('app');
 app.innerHTML=`
 <header class="topbar">
@@ -56,11 +59,11 @@ app.innerHTML=`
     <form id="search-form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="search" aria-label="Search places"><button type="submit" title="Search">↵</button></form>
     <div class="search-hint" data-i18n="searchHint"></div>
     <div id="search-results" class="search-results" hidden aria-live="polite"></div>
-    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="nearby" data-i18n="nearby"></button><button data-tab="style" data-i18n="style"></button><button data-tab="journey" data-i18n="journey"></button><button data-tab="saved" data-i18n="saved"></button></nav>
+    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="nearby" data-i18n="nearby"></button><button data-tab="style" data-i18n="styleTab"></button><button data-tab="journey" data-i18n="journey"></button><button data-tab="saved" data-i18n="saved"></button></nav>
     <section id="explore-panel" class="panel"><h2 data-i18n="destinations"></h2><div id="destinations" class="destinations"></div><div class="panel-note" data-i18n="choose"></div></section>
     <section id="nearby-panel" class="panel" hidden><h2 data-i18n="nearbyTitle"></h2><p class="nearby-scope" data-i18n="nearbyScope"></p><div class="nearby-filters" aria-label="Nearby filter"><button data-filter="all" class="active" data-i18n="all"></button><button data-filter="place" data-i18n="places"></button><button data-filter="poi" data-i18n="poi"></button></div><div id="nearby-points" class="nearby-points" aria-live="polite"></div><p class="panel-note" data-i18n="labelLimit"></p></section>
     <section id="style-panel" class="panel" hidden><h2 data-i18n="style"></h2><div class="style-grid" id="styles"></div><div class="controls-head"><h2 data-i18n="studio"></h2><button id="reset-style" data-i18n="reset"></button></div><div id="style-controls"></div></section>
-    <section id="journey-panel" class="panel" hidden><div class="journey-head"><h2 data-i18n="journeyTitle"></h2><span id="journey-count" class="journey-count"></span></div><p class="nearby-scope" data-i18n="journeyHint"></p><div class="journey-summary"><small data-i18n="journeyDistance"></small><strong id="journey-total">0 m</strong><p data-i18n="journeyScope"></p></div><ol id="journey-stops" class="journey-stops" aria-live="polite"></ol><div class="journey-actions"><button id="journey-fit" type="button" data-i18n="journeyFit"></button><button id="journey-clear" type="button" data-i18n="journeyClear"></button></div><p class="panel-note" data-i18n="journeyLocal"></p></section>
+    <section id="journey-panel" class="panel" hidden><div class="journey-head"><h2 data-i18n="journeyTitle"></h2><span id="journey-count" class="journey-count"></span></div><p class="nearby-scope" data-i18n="journeyHint"></p><div class="journey-summary"><small id="journey-distance-label" data-i18n="journeyDistance"></small><strong id="journey-total">0 m</strong><p id="journey-scope" data-i18n="journeyScope"></p><small id="road-time" hidden></small></div><ol id="journey-stops" class="journey-stops" aria-live="polite"></ol><div class="journey-actions"><button id="journey-fit" type="button" data-i18n="journeyFit"></button><button id="journey-clear" type="button" data-i18n="journeyClear"></button></div><div class="road-actions"><button id="road-calculate" type="button" data-i18n="roadRoute" disabled></button><button id="road-air" type="button" data-i18n="roadAir" hidden></button><p id="road-status" class="panel-note" role="status"></p></div><p class="panel-note" data-i18n="journeyLocal"></p></section>
     <section id="saved-panel" class="panel" hidden><h2 data-i18n="savedPlaces"></h2><div id="saved-places"></div></section>
     <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
   </aside>
@@ -98,6 +101,7 @@ function translate(){
  $('map').setAttribute('aria-label',t('mapTitle'));
  $('toggle-labels').title=t('showLabels');$('toggle-labels').setAttribute('aria-label',t('showLabels'));$('toggle-labels').setAttribute('aria-pressed',String(labelsOn));
  $('source-link').href=SOURCE_LINK;$('source-link').textContent=CREDIT;
+ document.querySelector('[data-tab=style]').setAttribute('aria-label',t('style'));
  renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();renderJourney();refreshLabels();refreshStatus();
 }
 function named(p){return p[language]||p.vi||p.en}
@@ -199,7 +203,13 @@ function switchTab(tab){
 function renderJourney(){
  const root=$('journey-stops');
  $('journey-count').textContent=journey.length+' / '+MAX_STOPS;
- $('journey-total').textContent=formatKm(journeyKm(journey),language);
+ $('journey-distance-label').textContent=road?t('roadEstimate'):t('journeyDistance');
+ $('journey-total').textContent=formatKm(road?road.distanceMeters/1000:journeyKm(journey),language);
+ $('journey-scope').textContent=road?t('roadScope'):t('journeyScope');
+ $('road-time').hidden=!road;$('road-time').textContent=road?t('roadTime')+': '+routeTime(road.durationSeconds,language):'';
+ $('road-calculate').disabled=!roadEnabled||journey.length<2||!!roadController;
+ $('road-air').hidden=!road;
+ $('road-status').textContent=(roadMessage?t(roadMessage):roadEnabled?t('roadConsent'):t('roadDisabled'))+(roadEnabled&&roadCoverage?' · '+roadCoverage:'')+(roadEnabled&&roadDate?' · '+roadDate:'');
  $('journey-fit').disabled=!journey.length;$('journey-clear').disabled=!journey.length;
  root.innerHTML=journey.length?journey.map((p,i)=>'<li><span class="stop-number">'+(i+1)+'</span><button class="stop-place" data-stop="'+i+'"><b>'+esc(named(p))+'</b><small>'+p.lat.toFixed(4)+', '+p.lng.toFixed(4)+'</small></button><div class="stop-actions"><button data-up="'+i+'" aria-label="'+esc(t('journeyUp')+' '+(i+1))+'" '+(i===0?'disabled':'')+'>↑</button><button data-down="'+i+'" aria-label="'+esc(t('journeyDown')+' '+(i+1))+'" '+(i===journey.length-1?'disabled':'')+'>↓</button><button data-delete="'+i+'" aria-label="'+esc(t('journeyRemove')+' '+(i+1))+'">×</button></div></li>').join(''):'<li class="panel-note">'+esc(t('journeyEmpty'))+'</li>';
  drawJourney();
@@ -207,9 +217,11 @@ function renderJourney(){
 function drawJourney(){
  journeyLayer.clearLayers();
  const center=map.getCenter();
- for(const leg of journeyLegs(journey,center.lng)){
-  L.polyline(leg,{color:'#fbf6e6',weight:6,opacity:.93,dashArray:'7 8',interactive:false}).addTo(journeyLayer);
-  L.polyline(leg,{color:'#a84828',weight:3,opacity:1,dashArray:'7 8',interactive:false}).addTo(journeyLayer);
+ const paths=road?[roadGeometry(road.geometry,center.lng)]:journeyLegs(journey,center.lng);
+ for(const leg of paths){
+  const dash=road?undefined:'7 8';
+  L.polyline(leg,{color:'#fbf6e6',weight:6,opacity:.93,dashArray:dash,interactive:false}).addTo(journeyLayer);
+  L.polyline(leg,{color:road?'#086b75':'#a84828',weight:3,opacity:1,dashArray:dash,interactive:false}).addTo(journeyLayer);
  }
  journey.forEach((p,i)=>{
   const lng=p.lng+360*Math.round((center.lng-p.lng)/360);
@@ -218,7 +230,7 @@ function drawJourney(){
  });
 }
 function updateJourney(next){
- journey=next;storage.set('artmapvn.journey',journey);renderJourney();refreshLabels();
+ roadController?.abort();roadController=null;road=null;roadMessage='';journey=next;storage.set('artmapvn.journey',journey);renderJourney();refreshLabels();
 }
 $('add-stop').onclick=()=>{const next=addStop(journey,selected);if(next===journey){showToast(t('journeyLimit'));return;}updateJourney(next);switchTab('journey');showToast(t('journeyAdded'));};
 $('journey-stops').onclick=e=>{
@@ -228,8 +240,20 @@ $('journey-stops').onclick=e=>{
  if(b.dataset.down!==undefined)updateJourney(moveStop(journey,Number(b.dataset.down),1));
  if(b.dataset.delete!==undefined)updateJourney(journey.filter((_,i)=>i!==Number(b.dataset.delete)));
 };
-$('journey-fit').onclick=()=>{const pts=fitJourney(journey,map.getCenter().lng);if(pts.length===1)map.setView(pts[0],Math.max(map.getZoom(),13));else if(pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[45,45],maxZoom:15,animate:false});};
+$('journey-fit').onclick=()=>{const pts=road?[...roadGeometry(road.geometry,map.getCenter().lng),...fitJourney(journey,map.getCenter().lng)]:fitJourney(journey,map.getCenter().lng);if(pts.length===1)map.setView(pts[0],Math.max(map.getZoom(),13));else if(pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[45,45],maxZoom:15,animate:false});};
 $('journey-clear').onclick=()=>{if(journey.length&&window.confirm(t('journeyClearConfirm')))updateJourney([]);};
+$('road-calculate').onclick=async()=>{
+ if(!roadEnabled||journey.length<2||roadController)return;
+ const controller=new AbortController();roadController=controller;road=null;roadMessage='roadLoading';renderJourney();
+ try{
+  const result=await requestRoadRoute(journey,controller.signal);
+  if(roadController!==controller||controller.signal.aborted)return;
+  road=result;roadMessage='';
+ }catch(e){if(roadController===controller&&!controller.signal.aborted)roadMessage=e.message==='NoRoute'?'roadNoRoute':'roadError';}
+ finally{if(roadController===controller){roadController=null;renderJourney();refreshLabels();}}
+};
+$('road-air').onclick=()=>{roadController?.abort();roadController=null;road=null;roadMessage='';renderJourney();refreshLabels();};
+routeCapability().then(info=>{roadEnabled=info.route===true;roadCoverage=typeof info.coverage==='string'?info.coverage.slice(0,100):'';roadDate=typeof info.dataDate==='string'?info.dataDate.slice(0,10):'';renderJourney();});
 function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
 function currentHash(){const c=map.getCenter();return encodeView({lat:c.lat,lng:c.wrap().lng,zoom:map.getZoom(),style:activeStyle,params:styleParams,language,labels:labelsOn},byStyle[activeStyle]);}
 function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>history.replaceState(null,'','#'+currentHash()),140);}
@@ -260,7 +284,7 @@ window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}))
 function printOptions(){
  const show=$('journey-print').checked&&journey.length>0;
  const center=map.getCenter(),project=([lat,lng])=>{const q=map.latLngToContainerPoint([lat,lng]);return {x:q.x,y:q.y};};
- const journeyPrint=show?{legs:journeyLegs(journey,center.lng).map(leg=>leg.map(project)),stops:journey.map((p,i)=>({...projectPoint(p),number:i+1})),legend:t('journeyLegend')+' · '+formatKm(journeyKm(journey),language)+' · '+journey.length+' '+t('journeyStops')}:null;
+ const journeyPrint=show?{kind:road?'road':'air',legs:(road?[roadGeometry(road.geometry,center.lng)]:journeyLegs(journey,center.lng)).map(leg=>leg.map(project)),stops:journey.map((p,i)=>({...projectPoint(p),number:i+1})),legend:(road?t('roadLegend')+(roadDate?' · '+roadDate:''):t('journeyLegend'))+' · '+formatKm(road?road.distanceMeters/1000:journeyKm(journey),language)+' · '+journey.length+' '+t('journeyStops')}:null;
  return {journey:journeyPrint,title:$('poster-title').value,subtitle:$('poster-subtitle').value,format:$('poster-format').value,paper:$('poster-paper').value,labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),ratio:Number($('resolution').value)};
 }
 function refreshPrint(){
@@ -272,7 +296,7 @@ function refreshPrint(){
   $('poster-size').textContent=(layout.fullW*opts.ratio)+' × '+(layout.fullH*opts.ratio)+' px';
  }catch{$('poster-preview').hidden=true;$('poster-size').textContent=t('previewUnavailable');}
 }
-$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('journey-print-row').hidden=!journey.length;$('journey-print').checked=journey.length>0;$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
+$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('journey-print-row').hidden=!journey.length;$('journey-print').checked=journey.length>0;$('journey-print-row').querySelector('span').textContent=road?t('roadPrint'):t('journeyPrint');$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
 $('export-form').addEventListener('input',refreshPrint);
 window.addEventListener('resize',()=>setTimeout(refreshPrint,200));
 function closeExport(){exportController?.abort();$('export-dialog').close();}

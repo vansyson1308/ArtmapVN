@@ -6,6 +6,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {makeRouter} from './routing.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
@@ -51,10 +52,31 @@ export function makeGateway({template=TEMPLATE,fetcher=fetch,maxConcurrent=4}={}
  }
  return {fetchTile,stats:()=>({tiles:cache.size,bytes,inFlight:inFlight.size,queued:queue.length})};
 }
-export function createServer({gateway=makeGateway(),staticRoot=root}={}){
+export function createServer({gateway=makeGateway(),router=makeRouter(),staticRoot=root}={}){
+ const json=(res,status,data)=>respond(res,status,JSON.stringify(data),'application/json; charset=utf-8');
+
  return http.createServer(async(req,res)=>{
-  if(req.method!=='GET'&&req.method!=='HEAD')return respond(res,405,'Method not allowed');
   let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{return respond(res,400,'Invalid URL');}
+  if(p==='/api/capabilities'){
+   if(req.method!=='GET')return json(res,405,{code:'MethodNotAllowed'});
+   return json(res,200,{route:router.enabled,routeMode:router.enabled?'car':null,coverage:router.enabled?router.coverage||'':'',dataDate:router.enabled?router.dataDate||'':''});
+  }
+  if(p==='/api/route'){
+   if(req.method!=='POST')return json(res,405,{code:'MethodNotAllowed'});
+   if(!router.enabled)return json(res,503,{code:'Disabled'});
+   // JSON-only and reject cross-origin callers. Local preview is not an open routing proxy.
+   const origin=req.headers.origin,host=req.headers.host;
+   if(origin&&origin!=='http://'+host&&origin!=='https://'+host)return json(res,403,{code:'Origin'});
+   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return json(res,415,{code:'ContentType'});
+   if(Number(req.headers['content-length']||0)>4096)return json(res,413,{code:'TooLarge'});
+   try{
+    let n=0;const parts=[];
+    for await(const chunk of req){n+=chunk.length;if(n>4096)return json(res,413,{code:'TooLarge'});parts.push(chunk);}
+    const input=JSON.parse(Buffer.concat(parts,n).toString('utf8'));
+    const result=await router.route(input?.stops);return json(res,result.status,result.data);
+   }catch{return json(res,400,{code:'InvalidStops'});}
+  }
+  if(req.method!=='GET'&&req.method!=='HEAD')return respond(res,405,'Method not allowed');
   if(p.startsWith('/api/tiles/')){
    const tile=parseTile(p);if(!tile)return respond(res,400,'Invalid tile');
    try{const result=await gateway.fetchTile(tile);return respond(res,result.status,req.method==='HEAD'?undefined:result.body,result.status===200?'application/vnd.mapbox-vector-tile':'text/plain; charset=utf-8',result.status===200?{'Cache-Control':'public,max-age=3600','Content-Length':result.body.length}:{});}catch{return respond(res,502,'Unable to fetch tile');}

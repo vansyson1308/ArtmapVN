@@ -47,11 +47,11 @@ function finishArt(ctx,layout,theme,{labels=[],title,subtitle='',center,zoom,sty
  if(journey){
   // Dashed connections deliberately distinct from roads. Canvas clip applies
   // to the whole path; only complete numbered stop badges are drawn.
-  ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash([7,8]);
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash(journey.kind==='road'?[]:[7,8]);
   for(const leg of journey.legs??[]){
    if(leg.length<2)continue;
    ctx.beginPath();leg.forEach((p,i)=>{const x=frame+p.x-offsetX,y=heading+p.y-offsetY;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
-   ctx.strokeStyle='#fffdf6';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#a84828';ctx.lineWidth=3;ctx.stroke();
+   ctx.strokeStyle='#fffdf6';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle=journey.kind==='road'?'#086b75':'#a84828';ctx.lineWidth=3;ctx.stroke();
   }
   ctx.setLineDash([]);ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const stop of journey.stops??[]){
