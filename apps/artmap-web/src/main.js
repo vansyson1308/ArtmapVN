@@ -6,13 +6,15 @@ import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
-import {makePoster} from './poster.js';
+import {makePoster,previewPoster} from './poster.js';
 import {localSearch,nearby,uniquePoints,categoryLabel,selectMapLabels} from './feature-query.js';
 
 const TEXT={
  vi:{brand:'Thế giới qua nét vẽ',search:'Tìm địa danh hoặc tọa độ',searchHint:'Tìm địa danh tuyển chọn hoặc trong vùng đang xem · ví dụ Hà Nội',explore:'Khám phá',style:'Phong cách',styleSub:'Mỗi bản đồ là một tác phẩm.',studio:'Xưởng màu',choose:'Chạm vào bản đồ để chọn điểm',destinations:'Điểm đến',selected:'Điểm đã chọn',initial:'Hà Nội',mapTitle:'Không gian bản đồ',zoomIn:'Phóng to',zoomOut:'Thu nhỏ',location:'Vị trí của tôi',share:'Chia sẻ góc nhìn',export:'Xuất tranh',exportTitle:'Xuất bản đồ thành tranh',title:'Tiêu đề tác phẩm',resolution:'Độ phân giải',normal:'Chuẩn · 1×',high:'Chi tiết · 2×',download:'Tải PNG',cancel:'Hủy',close:'Đóng',reset:'Mặc định',favorite:'Lưu địa điểm',saved:'Đã lưu',noResult:'Không thấy trong danh sách tuyển chọn và vùng bản đồ đã tải. Thử tên khác, di chuyển hoặc phóng to bản đồ.',ready:'Bản đồ đã vẽ',painting:'Đang vẽ bản đồ',problem:'Một số ô bản đồ chưa tải được',retry:'Thử lại',empty:'Không có dữ liệu ở vùng này',source:'Dữ liệu địa lý thực từ OpenStreetMap',demo:'Nguồn tile preview · không phải điều hướng thời gian thực',copied:'Đã sao chép liên kết',copyFail:'Sao chép liên kết này',locDenied:'Không lấy được vị trí. Hãy kiểm tra quyền và thử lại.',locating:'Đang tìm vị trí…',exportStart:'Đang ghép tranh…',exportDone:'Đã xuất tranh PNG',exportFail:'Chưa xuất được tranh',about:'Nguồn & giấy phép',aboutTitle:'Bản đồ là dữ liệu thật, nghệ thuật là cách vẽ',aboutBody:'ArtmapVN dựng hình bằng ezu, engine Rust/WebAssembly. Dữ liệu bản đồ: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Tìm kiếm gồm địa danh tuyển chọn và điểm OSM trong ô bản đồ đang xem, tối đa 200 điểm mỗi ô; tên và phân loại lấy từ dữ liệu, không xác minh giờ mở cửa hay chỉ đường. Nguồn preview dành cho trải nghiệm thử; triển khai sản phẩm cần nguồn tile riêng được phép sử dụng.',savedPlaces:'Địa điểm đã lưu',noneSaved:'Chưa có địa điểm nào.',remove:'Bỏ lưu',mapStyle:'Cách vẽ',mapPosition:'Tọa độ',fitVietnam:'Toàn cảnh Việt Nam',legend:'Bản đồ nghệ thuật',noData:'Không có ô địa lý',localOnly:'Bản đồ được vẽ trên thiết bị; nguồn tile nhận tọa độ ô cần tải. Địa danh đã lưu chỉ ở trình duyệt.',nearby:'Quanh đây',nearbyTitle:'Khám phá quanh bản đồ',nearbyScope:'OpenStreetMap · trong vùng đang xem. Khoảng cách tính từ tâm bản đồ, không phải vị trí của bạn.',nearbyLoading:'Đang đọc địa danh từ các ô bản đồ…',nearbyNone:'Chưa có điểm phù hợp trong vùng này. Phóng to hoặc di chuyển bản đồ.',nearbyError:'Một số ô chưa đọc được địa danh.',all:'Tất cả',places:'Địa danh',poi:'Điểm quan tâm',onMap:'Trong vùng đang xem',curated:'Điểm đến tuyển chọn',labels:'Nhãn địa danh',osmLabel:'Dữ liệu OSM · chưa xác minh hoạt động',nearbyPoint:'Điểm trên bản đồ',showLabels:'Hiện hoặc ẩn nhãn địa danh',labelLimit:'Nhãn chỉ hiển thị các điểm nổi bật trong vùng đang xem.'},
  en:{brand:'The world, hand-painted',search:'Find a place or coordinates',searchHint:'Curated destinations and places in the current map view',explore:'Explore',style:'Art styles',styleSub:'Every map is a work of art.',studio:'Color studio',choose:'Tap the map to choose a spot',destinations:'Destinations',selected:'Selected spot',initial:'Hanoi',mapTitle:'Map workspace',zoomIn:'Zoom in',zoomOut:'Zoom out',location:'My location',share:'Share this view',export:'Export artwork',exportTitle:'Turn the map into a print',title:'Artwork title',resolution:'Resolution',normal:'Standard · 1×',high:'Detailed · 2×',download:'Download PNG',cancel:'Cancel',close:'Close',reset:'Reset',favorite:'Save place',saved:'Saved',noResult:'No match in curated destinations or loaded map tiles. Try another name, move or zoom the map.',ready:'Map painted',painting:'Painting the map',problem:'Some map tiles could not load',retry:'Retry',empty:'No map data for this area',source:'Real geographic data from OpenStreetMap',demo:'Preview tile source · not live navigation',copied:'Share link copied',copyFail:'Copy this link',locDenied:'Location unavailable. Check permission and try again.',locating:'Locating…',exportStart:'Composing artwork…',exportDone:'PNG artwork exported',exportFail:'Could not export artwork',about:'Sources & licenses',aboutTitle:'Real geography, artistic rendering',aboutBody:'ArtmapVN paints using the ezu Rust/WebAssembly engine. Map data: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Search combines curated destinations with OSM points from the current loaded viewport, up to 200 per tile. Names and categories are as mapped, not verified business hours or directions. Preview tiles are for evaluating the app; production requires a permitted tile provider.',savedPlaces:'Saved places',noneSaved:'No saved places yet.',remove:'Remove',mapStyle:'Rendering',mapPosition:'Coordinates',fitVietnam:'Explore Vietnam',legend:'Artistic map',noData:'No geographic tile',localOnly:'Maps are painted on this device; the tile provider receives requested tile coordinates. Saved places stay in this browser.',nearby:'Nearby',nearbyTitle:'Explore nearby places',nearbyScope:'OpenStreetMap points in this view. Distance from the map center, not your location.',nearbyLoading:'Reading places from map tiles…',nearbyNone:'No matching points in this view. Zoom or move the map.',nearbyError:'Some tile labels could not be read.',all:'All',places:'Places',poi:'Points of interest',onMap:'In this map view',curated:'Curated destinations',labels:'Place labels',osmLabel:'OSM data · operating status unverified',nearbyPoint:'Map point',showLabels:'Show or hide place labels',labelLimit:'Labels show selected points in the current map view.'}
 };
+Object.assign(TEXT.vi,{subtitle:'Dòng phụ (tùy chọn)',format:'Tỉ lệ tranh hoàn chỉnh',viewport:'Theo góc nhìn',square:'Vuông · 1:1',portrait:'Dọc · 4:5',landscape:'Ngang · 3:2',paper:'Khung giấy',cream:'Giấy kem',charcoal:'Than đen',ivory:'Trắng',preview:'Xem trước bố cục · cắt giữa vùng đang xem',previewUnavailable:'Chưa xem trước được bố cục'});
+Object.assign(TEXT.en,{subtitle:'Subtitle (optional)',format:'Finished print aspect',viewport:'Current view',square:'Square · 1:1',portrait:'Portrait · 4:5',landscape:'Landscape · 3:2',paper:'Paper frame',cream:'Cream',charcoal:'Charcoal',ivory:'White',preview:'Layout preview · center crop of map view',previewUnavailable:'Layout preview unavailable'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -58,7 +60,7 @@ app.innerHTML=`
     <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
   </aside>
 </main>
-<dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
+<dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label data-i18n="subtitle" for="poster-subtitle"></label><input id="poster-subtitle" maxlength="90"><div class="print-selects"><div><label for="poster-format" data-i18n="format"></label><select id="poster-format"><option value="viewport" data-i18n="viewport"></option><option value="square" data-i18n="square"></option><option value="portrait" data-i18n="portrait"></option><option value="landscape" data-i18n="landscape"></option></select></div><div><label for="poster-paper" data-i18n="paper"></label><select id="poster-paper"><option value="cream" data-i18n="cream"></option><option value="charcoal" data-i18n="charcoal"></option><option value="ivory" data-i18n="ivory"></option></select></div><div><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select></div></div><div class="print-preview"><canvas id="poster-preview" aria-label="Layout preview"></canvas><small data-i18n="preview"></small><small id="poster-size" role="status"></small></div><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
 <dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
 <div id="toast" class="toast" role="status" hidden></div>`;
 const painter=new Painter();
@@ -77,6 +79,7 @@ function refreshStatus(){
  el.classList.toggle('loading',loading);el.classList.toggle('error',err);
  $('status-text').textContent=loading?`${t('painting')} · ${s.ready}/${s.requested}`:err?`${t('problem')} (${s.failed})`:s.ready===0?t('painting'):s.empty===s.ready?t('empty'):`${t('ready')} · ${byStyle[activeStyle][language]}`;
  $('retry').hidden=!err||loading;
+ if(!loading&&$('export-dialog').open)setTimeout(refreshPrint,120);
 }
 function showToast(message){const el=$('toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3600);}
 function translate(){
@@ -213,22 +216,37 @@ map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'
 map.on('moveend',()=>{scheduleLink();scheduleFeatures();});
 map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
 window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}));
-$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('export-progress').textContent='';$('export-dialog').showModal();$('poster-title').focus();};
+function printOptions(){
+ return {title:$('poster-title').value,subtitle:$('poster-subtitle').value,format:$('poster-format').value,paper:$('poster-paper').value,labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),ratio:Number($('resolution').value)};
+}
+function refreshPrint(){
+ if(!$('export-dialog').open||exportController)return;
+ const opts=printOptions();
+ try{
+  const layout=previewPoster({canvas:$('poster-preview'),map,style:activeStyle,...opts});
+  $('poster-preview').hidden=false;
+  $('poster-size').textContent=(layout.fullW*opts.ratio)+' × '+(layout.fullH*opts.ratio)+' px';
+ }catch{$('poster-preview').hidden=true;$('poster-size').textContent=t('previewUnavailable');}
+}
+$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
+$('export-form').addEventListener('input',refreshPrint);
+window.addEventListener('resize',()=>setTimeout(refreshPrint,200));
 function closeExport(){exportController?.abort();$('export-dialog').close();}
 $('close-export').onclick=closeExport;$('cancel-export').onclick=closeExport;
 $('export-dialog').addEventListener('cancel',()=>exportController?.abort());
 $('export-form').addEventListener('submit',async e=>{
  e.preventDefault();if(exportController)return;
  const controller=new AbortController();exportController=controller;
- $('download').disabled=true;$('export-progress').textContent=t('exportStart');
+ const fields=$('export-form').querySelectorAll('input,select,#download');
+ fields.forEach(el=>el.disabled=true);$('export-progress').textContent=t('exportStart');
  try{
- const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),title:$('poster-title').value,language,ratio:Number($('resolution').value),signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
+ const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},...printOptions(),language,signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
  if(controller.signal.aborted)return;
  const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
  $('export-progress').textContent=`${t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
  showToast(t('exportDone'));
  }catch(e){if(!controller.signal.aborted)$('export-progress').textContent=t('exportFail')+': '+e.message;}
- finally{exportController=null;$('download').disabled=false;}
+ finally{exportController=null;fields.forEach(el=>el.disabled=false);refreshPrint();}
 });
 $('about').onclick=()=>$('about-dialog').showModal();$('close-about').onclick=()=>$('about-dialog').close();
 translate();switchTab(activeTab);scheduleLink();

@@ -175,3 +175,27 @@ test('Vietnam-inspired real styles and share restores palette, language and labe
  expect(await pixel(page)).not.toBe(custom);await shot(page,'hanoi-ink.png');
  expect(errors).toEqual([]);
 });
+
+test('print studio preview and actual high-density portrait lacquer PNG',async({page})=>{
+ await setup(page,{width:1080,height:720});await waitPaint(page);
+ await page.locator('[data-tab=style]').click();
+ await page.locator('[data-style=lacquer]').click();await waitPaint(page);
+ await page.locator('#export').click();
+ await page.locator('#poster-title').fill('Hà Nội');
+ await page.locator('#poster-subtitle').fill('Sông Hồng · nét son và vàng');
+ await page.locator('#poster-format').selectOption('portrait');
+ await page.locator('#poster-paper').selectOption('charcoal');
+ await page.locator('#resolution').selectOption('2');
+ const size=(await page.locator('#poster-size').innerText()).match(/(\d+) × (\d+) px/);
+ expect(size).not.toBeNull();
+ const w=Number(size[1]),h=Number(size[2]);expect(w*5).toBe(h*4);
+ const preview=await page.locator('#poster-preview').evaluate(c=>{const x=c.getContext('2d');return {url:c.toDataURL(),corner:Array.from(x.getImageData(1,1,1,1).data)};});
+ expect(preview.url.length).toBeGreaterThan(10000);expect(preview.corner).toEqual([32,38,36,255]);
+ await shot(page,'print-studio.png');
+ const promise=page.waitForEvent('download',{timeout:120000});await page.locator('#download').click();
+ const file=await promise;const png=fs.readFileSync(await file.path());
+ expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+ expect(png.readUInt32BE(16)).toBe(w);expect(png.readUInt32BE(20)).toBe(h);
+ if(process.env.ARTMAP_OUTPUT_DIR)await file.saveAs(path.join(process.env.ARTMAP_OUTPUT_DIR,'Ha-Noi-Son-Mai-2x.png'));
+ await page.locator('#close-export').click();
+});
