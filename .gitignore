@@ -14,3 +14,6 @@ crates/ezu-wasm/npm/nodejs/
 crates/ezu-wasm/npm/workerd/
 crates/ezu-wasm/npm/simd/
 crates/ezu-wasm/npm/LICENSE-*
+
+# local ArtmapVN build cache
+.cache/

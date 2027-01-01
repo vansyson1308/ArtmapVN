@@ -1,0 +1,172 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import './app.css';
+import {Painter} from './painter.js';
+import {ArtLayer} from './map-layer.js';
+import {PLACES,searchPlaces,encodeView,readView} from './geo.js';
+import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
+import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {makePoster} from './poster.js';
+
+const TEXT={
+ vi:{brand:'Thế giới qua nét vẽ',search:'Tìm địa danh hoặc tọa độ',searchHint:'Tìm trong bộ địa danh tuyển chọn · ví dụ Hà Nội hoặc 21.03,105.85',explore:'Khám phá',style:'Phong cách',styleSub:'Mỗi bản đồ là một tác phẩm.',studio:'Xưởng màu',choose:'Chạm vào bản đồ để chọn điểm',destinations:'Điểm đến',selected:'Điểm đã chọn',initial:'Hà Nội',mapTitle:'Không gian bản đồ',zoomIn:'Phóng to',zoomOut:'Thu nhỏ',location:'Vị trí của tôi',share:'Chia sẻ góc nhìn',export:'Xuất tranh',exportTitle:'Xuất bản đồ thành tranh',title:'Tiêu đề tác phẩm',resolution:'Độ phân giải',normal:'Chuẩn · 1×',high:'Chi tiết · 2×',download:'Tải PNG',cancel:'Hủy',close:'Đóng',reset:'Mặc định',favorite:'Lưu địa điểm',saved:'Đã lưu',noResult:'Chưa có địa danh này. Thử tên thành phố hoặc tọa độ (vĩ độ, kinh độ).',ready:'Bản đồ đã vẽ',painting:'Đang vẽ bản đồ',problem:'Một số ô bản đồ chưa tải được',retry:'Thử lại',empty:'Không có dữ liệu ở vùng này',source:'Dữ liệu địa lý thực từ OpenStreetMap',demo:'Nguồn tile preview · không phải điều hướng thời gian thực',copied:'Đã sao chép liên kết',copyFail:'Sao chép liên kết này',locDenied:'Không lấy được vị trí. Hãy kiểm tra quyền và thử lại.',locating:'Đang tìm vị trí…',exportStart:'Đang ghép tranh…',exportDone:'Đã xuất tranh PNG',exportFail:'Chưa xuất được tranh',about:'Nguồn & giấy phép',aboutTitle:'Bản đồ là dữ liệu thật, nghệ thuật là cách vẽ',aboutBody:'ArtmapVN dựng hình bằng ezu, engine Rust/WebAssembly. Dữ liệu bản đồ: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Địa danh tìm kiếm là danh sách tuyển chọn với tọa độ gần đúng, không phải dịch vụ chỉ đường hay danh bạ. Nguồn preview dành cho trải nghiệm thử; triển khai sản phẩm cần nguồn tile riêng được phép sử dụng.',savedPlaces:'Địa điểm đã lưu',noneSaved:'Chưa có địa điểm nào.',remove:'Bỏ lưu',mapStyle:'Cách vẽ',mapPosition:'Tọa độ',fitVietnam:'Toàn cảnh Việt Nam',legend:'Bản đồ nghệ thuật',noData:'Không có ô địa lý',localOnly:'Bản đồ được vẽ trên thiết bị; nguồn tile nhận tọa độ ô cần tải. Địa danh đã lưu chỉ ở trình duyệt.'},
+ en:{brand:'The world, hand-painted',search:'Find a place or coordinates',searchHint:'Curated destinations · e.g. Hanoi or 21.03,105.85',explore:'Explore',style:'Art styles',styleSub:'Every map is a work of art.',studio:'Color studio',choose:'Tap the map to choose a spot',destinations:'Destinations',selected:'Selected spot',initial:'Hanoi',mapTitle:'Map workspace',zoomIn:'Zoom in',zoomOut:'Zoom out',location:'My location',share:'Share this view',export:'Export artwork',exportTitle:'Turn the map into a print',title:'Artwork title',resolution:'Resolution',normal:'Standard · 1×',high:'Detailed · 2×',download:'Download PNG',cancel:'Cancel',close:'Close',reset:'Reset',favorite:'Save place',saved:'Saved',noResult:'No matching curated place. Try a city name or latitude, longitude.',ready:'Map painted',painting:'Painting the map',problem:'Some map tiles could not load',retry:'Retry',empty:'No map data for this area',source:'Real geographic data from OpenStreetMap',demo:'Preview tile source · not live navigation',copied:'Share link copied',copyFail:'Copy this link',locDenied:'Location unavailable. Check permission and try again.',locating:'Locating…',exportStart:'Composing artwork…',exportDone:'PNG artwork exported',exportFail:'Could not export artwork',about:'Sources & licenses',aboutTitle:'Real geography, artistic rendering',aboutBody:'ArtmapVN paints using the ezu Rust/WebAssembly engine. Map data: Re:Earth Papers / Protomaps / OpenStreetMap (ODbL). Search uses curated destinations with approximate coordinates, not directions or a live business directory. Preview tiles are for evaluating the app; production requires a permitted tile provider.',savedPlaces:'Saved places',noneSaved:'No saved places yet.',remove:'Remove',mapStyle:'Rendering',mapPosition:'Coordinates',fitVietnam:'Explore Vietnam',legend:'Artistic map',noData:'No geographic tile',localOnly:'Maps are painted on this device; the tile provider receives requested tile coordinates. Saved places stay in this browser.'}
+};
+const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
+let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
+if(!Array.isArray(favorites))favorites=[];
+favorites=favorites.filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&typeof p.vi==='string'&&typeof p.en==='string');
+const t=k=>TEXT[language][k]??k;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initial=readView(location.hash,STYLES.map(s=>s.id));
+if(initial){activeStyle=initial.style;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
+let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
+const app=$('app');
+app.innerHTML=`
+<header class="topbar">
+  <a class="brand" href="#" aria-label="ArtmapVN"><span class="brandmark"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 24 12 6l10 8 9-5-4 21-10-5-9 6Z" fill="currentColor"/><path d="m12 6 5 19m5-11 5 16M7 21l24-4" stroke="#f9f6e9" stroke-width="1.6" stroke-linecap="round"/></svg></span><span><b>Artmap<span class="brand-accent">VN</span></b><small data-i18n="brand"></small></span></a>
+  <div class="top-actions"><button id="language" class="language" type="button" aria-label="Switch language">EN</button><button id="share" class="share-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span data-i18n="share"></span></button><button id="export" class="primary top-export" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 19h16"/></svg><span data-i18n="export"></span></button></div>
+</header>
+<main class="workspace">
+  <section class="map-shell" aria-label="Map workspace">
+    <div id="map" tabindex="0" aria-label="Interactive geographic map"></div>
+    <div class="map-top"><div class="map-status" id="map-status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text"></span><button id="retry" hidden data-i18n="retry"></button></div><div class="map-badge"><span>●</span> EZU / WASM</div></div>
+    <div class="map-controls">
+      <button id="fit-vietnam" class="map-control" type="button" aria-label="Vietnam">VN</button>
+      <button id="locate" class="map-control" type="button" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
+      <div class="zoom-control"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
+    </div>
+    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button></div>
+    <div class="map-credit"><a id="source-link" target="_blank" rel="noopener noreferrer"></a> · <button id="about" type="button" data-i18n="about"></button></div>
+  </section>
+  <aside class="studio" aria-label="Art studio">
+    <div class="studio-grabber" aria-hidden="true"></div>
+    <div class="studio-head"><span class="eyebrow">ATELIER 01</span><h1 data-i18n="brand"></h1><p data-i18n="styleSub"></p></div>
+    <form id="search-form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="search" aria-label="Search places"><button type="submit" title="Search">↵</button></form>
+    <div class="search-hint" data-i18n="searchHint"></div>
+    <div id="search-results" class="search-results" hidden aria-live="polite"></div>
+    <nav class="tabs" aria-label="Studio"><button data-tab="explore" class="active" data-i18n="explore"></button><button data-tab="style" data-i18n="style"></button><button data-tab="saved" data-i18n="saved"></button></nav>
+    <section id="explore-panel" class="panel"><h2 data-i18n="destinations"></h2><div id="destinations" class="destinations"></div><div class="panel-note" data-i18n="choose"></div></section>
+    <section id="style-panel" class="panel" hidden><h2 data-i18n="style"></h2><div class="style-grid" id="styles"></div><div class="controls-head"><h2 data-i18n="studio"></h2><button id="reset-style" data-i18n="reset"></button></div><div id="style-controls"></div></section>
+    <section id="saved-panel" class="panel" hidden><h2 data-i18n="savedPlaces"></h2><div id="saved-places"></div></section>
+    <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
+  </aside>
+</main>
+<dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
+<dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
+<div id="toast" class="toast" role="status" hidden></div>`;
+const painter=new Painter();
+let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
+const map=L.map('map',{zoomControl:false,attributionControl:false,preferCanvas:true,minZoom:2,maxZoom:15,worldCopyJump:true,zoomSnap:1}).setView([selected.lat,selected.lng],selected.zoom);
+L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
+const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
+layer.style=activeStyle;
+layer.addTo(map);
+const marker=L.marker([selected.lat,selected.lng],{icon:L.divIcon({className:'map-pin',html:'<span class="pin-core"></span>',iconSize:[30,40],iconAnchor:[15,39]}),keyboard:false}).addTo(map);
+function refreshStatus(){
+ const el=$('map-status'),s=mapStatus,loading=s.pending>0,err=s.failed>0;
+ el.classList.toggle('loading',loading);el.classList.toggle('error',err);
+ $('status-text').textContent=loading?`${t('painting')} · ${s.ready}/${s.requested}`:err?`${t('problem')} (${s.failed})`:s.ready===0?t('painting'):s.empty===s.ready?t('empty'):`${t('ready')} · ${byStyle[activeStyle][language]}`;
+ $('retry').hidden=!err||loading;
+}
+function showToast(message){const el=$('toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3600);}
+function translate(){
+ document.documentElement.lang=language;
+ document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));
+ document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.i18nPlaceholder);el.setAttribute('aria-label',t(el.dataset.i18nPlaceholder));});
+ $('language').textContent=language==='vi'?'EN':'VI';
+ $('language').setAttribute('aria-label',language==='vi'?'Switch to English':'Chuyển sang tiếng Việt');
+ for(const [id,k] of [['zoom-in','zoomIn'],['zoom-out','zoomOut'],['locate','location'],['fit-vietnam','fitVietnam']]){$(id).setAttribute('aria-label',t(k));$(id).title=t(k);}
+ $('map').setAttribute('aria-label',t('mapTitle'));
+ $('source-link').href=SOURCE_LINK;$('source-link').textContent=CREDIT;
+ renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();refreshStatus();
+}
+function named(p){return p[language]||p.vi||p.en}
+function renderDestinations(){
+ const items=PLACES.filter(p=>['hanoi','hoian','hue','hcm','dalat','halong','mucangchai','haiduong'].includes(p.id));
+ $('destinations').innerHTML=items.map((p,i)=>`<button class="destination" data-place="${p.id}"><span class="destination-art tone-${i%4}" aria-hidden="true"><svg viewBox="0 0 44 44"><path d="M-4 30 C10 12 26 36 48 7M-3 2C15 20 28-4 44 18M3 38 33 5M8 23 44 31" /><circle cx="25" cy="21" r="4"/></svg></span><span><b>${esc(named(p))}</b><small>${language==='vi'?'Việt Nam':'Vietnam'} · Z${p.zoom}</small></span><span class="arrow">↗</span></button>`).join('');
+}
+function renderStyles(){
+ $('styles').innerHTML=STYLES.map(s=>`<button class="style-card ${s.id===activeStyle?'chosen':''}" data-style="${s.id}" aria-pressed="${s.id===activeStyle}"><span class="style-art art-${s.id}" style="--a:${s.colors[0]};--b:${s.colors[1]};--c:${s.colors[2]}"><span class="art-grid"></span></span><span class="style-label"><b>${esc(s[language])}</b><small>${esc(language==='vi'?s.captionVi:s.captionEn)}</small></span></button>`).join('');
+}
+function renderControls(){
+ const style=byStyle[activeStyle];
+ $('style-controls').innerHTML=style.controls.map(k=>{
+ const p=style.recipe.params[k];if(!p)return '';
+ const value=styleParams[k]??p.default,label=PARAM_NAMES[k]?.[language==='vi'?0:1]??k;
+ if(p.type==='color')return `<label class="parameter"><span>${esc(label)}</span><input type="color" aria-label="${esc(label)}" data-param="${k}" value="${esc(value)}"></label>`;
+ if(p.type==='number'){const min=p.min??0,max=p.max??100,step=(max-min)/100<1?Math.max(.01,Math.round((max-min))/100):1;return `<label class="parameter range"><span>${esc(label)} <output data-output="${k}">${esc(value)}</output></span><input type="range" aria-label="${esc(label)}" min="${min}" max="${max}" step="${step}" data-param="${k}" value="${value}"></label>`;}
+ return '';
+ }).join('');
+}
+function renderSelected(){
+ $('place-name').textContent=named(selected);
+ $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
+ const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
+ $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
+}
+function renderSaved(){
+ const root=$('saved-places');
+ if(!favorites.length){root.innerHTML=`<p class="panel-note">${t('noneSaved')}</p>`;return;}
+ root.innerHTML=favorites.map((p,i)=>`<div class="saved-row"><button data-favorite="${i}"><b>${esc(named(p))}</b><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></button><button class="remove" data-remove="${i}" aria-label="${esc(t('remove'))} ${esc(named(p))}">×</button></div>`).join('');
+}
+function renderResults(){
+ const box=$('search-results');
+ box.hidden=!query.trim();
+ if(box.hidden){box.replaceChildren();return;}
+ const results=searchPlaces(query);
+ box.innerHTML=results.length?results.map(p=>`<button class="search-result" data-result="${esc(p.id)}" data-lat="${p.lat}" data-lng="${p.lng}"><span><b>${esc(named(p))}</b><small>${esc(p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))}</small></span>↗</button>`).join(''):`<p>${esc(t('noResult'))}</p>`;
+}
+function choosePlace(p,fly=true){
+ selected={...p};marker.setLatLng([p.lat,p.lng]);if(fly)map.setView([p.lat,p.lng],p.zoom||13,{animate:false});
+ renderSelected();query='';$('search').value='';renderResults();scheduleLink();
+}
+function switchTab(tab){
+ activeTab=tab;
+ document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
+ for(const id of ['explore','style','saved'])$(id+'-panel').hidden=id!==tab;
+}
+function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams);scheduleLink();}
+function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>{const c=map.getCenter();const hash=encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});history.replaceState(null,'','#'+hash);},140);}
+function shareLink(){const c=map.getCenter();return location.origin+location.pathname+'#'+encodeView({lat:c.lat,lng:c.lng,zoom:map.getZoom(),style:activeStyle});}
+$('language').addEventListener('click',()=>{language=language==='vi'?'en':'vi';storage.set('artmapvn.lang',language);translate();});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)});
+$('destinations').addEventListener('click',e=>{const b=e.target.closest('[data-place]');if(b)choosePlace(PLACES.find(p=>p.id===b.dataset.place))});
+$('styles').addEventListener('click',e=>{const b=e.target.closest('[data-style]');if(b)setArt(b.dataset.style)});
+$('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;if(!k)return;styleParams[k]=e.target.type==='range'?Number(e.target.value):e.target.value;const out=document.querySelector(`[data-output="${k}"]`);if(out)out.textContent=e.target.value;clearTimeout(styleTimer);styleTimer=setTimeout(()=>layer.setArt(activeStyle,styleParams),320);});
+$('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams);});
+$('search').addEventListener('input',e=>{query=e.target.value;renderResults()});
+$('search-form').addEventListener('submit',e=>{e.preventDefault();const result=searchPlaces(query);if(result.length===1||result[0]?.id==='coordinates')choosePlace(result[0]);else renderResults();});
+$('search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const result=searchPlaces(query).find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
+$('search').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';$('search').value='';renderResults();}});
+$('save-place').addEventListener('click',()=>{const i=favorites.findIndex(p=>p.lat===selected.lat&&p.lng===selected.lng);if(i>=0)favorites.splice(i,1);else favorites.push({...selected});storage.set('artmapvn.favorites',favorites);renderSelected();renderSaved();});
+$('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-favorite],[data-remove]');if(!b)return;if(b.hasAttribute('data-remove')){favorites.splice(Number(b.dataset.remove),1);storage.set('artmapvn.favorites',favorites);renderSaved();renderSelected();}else {const p=favorites[Number(b.dataset.favorite)];if(p)choosePlace(p);}});
+$('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('fit-vietnam').onclick=()=>map.setView([16,106],6);
+$('locate').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));showToast(t('locating'));navigator.geolocation.getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+$('retry').onclick=()=>layer.setArt(activeStyle,styleParams);
+$('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
+map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'Selected spot',lat:latlng.lat,lng:latlng.wrap().lng,zoom:map.getZoom()},false));
+map.on('moveend',scheduleLink);
+map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
+window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}));
+$('export').onclick=()=>{$('poster-title').value=named(selected);$('export-progress').textContent='';$('export-dialog').showModal();$('poster-title').focus();};
+function closeExport(){exportController?.abort();$('export-dialog').close();}
+$('close-export').onclick=closeExport;$('cancel-export').onclick=closeExport;
+$('export-dialog').addEventListener('cancel',()=>exportController?.abort());
+$('export-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(exportController)return;
+ const controller=new AbortController();exportController=controller;
+ $('download').disabled=true;$('export-progress').textContent=t('exportStart');
+ try{
+ const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},title:$('poster-title').value,language,ratio:Number($('resolution').value),signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
+ if(controller.signal.aborted)return;
+ const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ $('export-progress').textContent=`${t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
+ showToast(t('exportDone'));
+ }catch(e){if(!controller.signal.aborted)$('export-progress').textContent=t('exportFail')+': '+e.message;}
+ finally{exportController=null;$('download').disabled=false;}
+});
+$('about').onclick=()=>$('about-dialog').showModal();$('close-about').onclick=()=>$('about-dialog').close();
+translate();switchTab(activeTab);scheduleLink();

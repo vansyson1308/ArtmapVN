@@ -1,4 +1,23 @@
-# ezu
+# ArtmapVN
+
+**Bản đồ nghệ thuật tương tác · Artistic map studio**
+
+ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass and a labeled atlas; customize palette parameters, save places locally and export a map artwork as PNG.
+
+**Run the application:** Node.js 24+, then:
+
+```sh
+cd apps/artmap-web
+npm ci
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:4173. See [ArtmapVN application guide](apps/artmap-web/README.md) for architecture, data attribution, usage, tests and limitations. The preview uses a limited, configurable upstream tile source; it is not a live routing or business directory service.
+
+---
+
+# ezu (upstream engine)
 
 [![Crates.io](https://img.shields.io/crates/v/ezu.svg)](https://crates.io/crates/ezu)
 [![docs.rs](https://img.shields.io/docsrs/ezu)](https://docs.rs/ezu)

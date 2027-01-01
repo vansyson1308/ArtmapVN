@@ -1,0 +1,101 @@
+import {expect,test} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const live=process.env.ARTMAP_LIVE==='1';
+// This existing licensed upstream fixture is used ONLY for deterministic
+// offline interaction checks. It is not asserted to depict the selected city.
+// ARTMAP_LIVE=1 runs against the actual permitted preview provider via gateway.
+const fixture=fs.readFileSync(new URL('../../../go/testdata/basemap-14-14554-6454.mvt',import.meta.url));
+const tilePattern=/\/api\/tiles\/\d+\/\d+\/\d+\.mvt$/;
+async function setup(page,viewport){
+ if(!live)await page.route(tilePattern,route=>route.fulfill({status:200,contentType:'application/vnd.mapbox-vector-tile',body:fixture}));
+ await page.setViewportSize(viewport);
+ await page.goto('/');
+}
+async function waitPaint(page){
+ await expect(page.locator('canvas[data-status=ready]').first()).toBeAttached({timeout:90000});
+ await expect(page.locator('#map-status')).not.toHaveClass(/loading/,{timeout:90000});
+ await expect(page.locator('#map-status')).not.toHaveClass(/error/);
+}
+async function shot(page,name){if(process.env.ARTMAP_OUTPUT_DIR){fs.mkdirSync(process.env.ARTMAP_OUTPUT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.ARTMAP_OUTPUT_DIR,name)});}}
+async function pixel(page){return await page.locator('canvas[data-status=ready]').first().evaluate(c=>c.toDataURL());}
+test('real Wasm paint, style and parameter change, search, pin, saved place, PNG export',async({page},testInfo)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await setup(page,{width:1080,height:720});
+ await waitPaint(page);
+ await expect(page.getByText('Hà Nội',{exact:true}).first()).toBeVisible();
+ await shot(page,"hanoi-watercolor.png");
+ const watercolor=await pixel(page);
+ expect(watercolor.length).toBeGreaterThan(5000);
+ await page.getByRole('button',{name:'Phong cách',exact:true}).click();
+ await page.locator('[data-style="riso"]').click();
+ await waitPaint(page);
+ await shot(page,"hanoi-riso.png");
+ const riso=await pixel(page);expect(riso).not.toBe(watercolor);
+ await page.locator('[data-param="paper"]').evaluate(e=>{e.value='#ffffff';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.waitForTimeout(450);
+ await waitPaint(page);expect(await pixel(page)).not.toBe(riso);
+ await page.locator('[data-style="atlas"]').click();
+ await waitPaint(page);expect(await pixel(page)).not.toBe(riso);
+ await shot(page,'hanoi-atlas.png');
+ await page.getByRole('button',{name:'Khám phá',exact:true}).click();
+ await page.locator('#search').fill('Hoi An');
+ await expect(page.locator('#search-results')).toContainText('Hội An');
+ await page.locator('[data-result="hoian"]').click();
+ await expect(page.locator('#place-name')).toHaveText('Hội An');
+ await waitPaint(page);
+ await shot(page,'hoian-atlas.png');
+ await page.locator('#save-place').click();
+ await page.locator('[data-tab=saved]').click();
+ await expect(page.locator('#saved-places')).toContainText('Hội An');
+ await page.locator('#export').click();
+ const pending=page.waitForEvent('download',{timeout:120000});
+ await page.locator('#download').click();
+ const download=await pending;
+ const file=await download.path();const png=fs.readFileSync(file);
+ expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+ expect(png.readUInt32BE(16)).toBeGreaterThan(500);expect(png.readUInt32BE(20)).toBeGreaterThan(500);
+ if(process.env.ARTMAP_OUTPUT_DIR){fs.mkdirSync(process.env.ARTMAP_OUTPUT_DIR,{recursive:true});await download.saveAs(path.join(process.env.ARTMAP_OUTPUT_DIR,'Hoi-An-Atlas.png'));}
+ await page.locator('#close-export').click();
+ await expect(page.locator('#source-link')).toContainText('OpenStreetMap');
+ expect(errors).toEqual([]);
+});
+test('320×568 mobile bilingual, no horizontal overflow, map controls, coordinate query',async({page})=>{
+ await setup(page,{width:320,height:568});
+ await waitPaint(page);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await expect(page.locator('#search')).toBeVisible();
+ await page.locator('#language').click();
+ await expect(page.locator('#search')).toHaveAttribute('placeholder','Find a place or coordinates');
+ await page.locator('#search').fill('21.0285, 105.8542');
+ await page.locator('#search-form button').click();
+ await expect(page.locator('#place-name')).toHaveText('Selected coordinates');
+ await page.locator('#zoom-in').click();
+ await waitPaint(page);
+ await page.locator('[data-tab="style"]').click();
+ await page.locator('[data-style="pencil"]').click();
+ await waitPaint(page);
+ await expect(page.locator('#source-link')).toContainText('OpenStreetMap');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ if(process.env.ARTMAP_OUTPUT_DIR){fs.mkdirSync(process.env.ARTMAP_OUTPUT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.ARTMAP_OUTPUT_DIR,'mobile-pencil.png')});}
+ await page.locator('#export').click();
+ await page.locator('#resolution').selectOption('2');
+ const downloadPromise=page.waitForEvent('download',{timeout:120000});
+ await page.locator('#download').click();
+ const download=await downloadPromise;
+ const image=fs.readFileSync(await download.path());
+ expect(image.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+ expect(image.readUInt32BE(16)).toBe((320+80)*2);
+ expect(image.readUInt32BE(20)).toBeGreaterThan(700);
+ if(process.env.ARTMAP_OUTPUT_DIR)await download.saveAs(path.join(process.env.ARTMAP_OUTPUT_DIR,'Hanoi-Graphite-2x.png'));
+});
+test('provider failure is honest and retry can recover',async({page})=>{
+ let failed=true;
+ await page.route(tilePattern,route=>failed?route.fulfill({status:503,body:'unavailable'}):route.fulfill({status:200,contentType:'application/vnd.mapbox-vector-tile',body:fixture}));
+ await page.setViewportSize({width:500,height:600});await page.goto('/');
+ await expect(page.locator('#map-status')).toHaveClass(/error/,{timeout:60000});
+ await expect(page.locator('#retry')).toBeVisible({timeout:60000});
+ expect(await page.locator('canvas[data-status=ready]').count()).toBe(0);
+ failed=false;await page.locator('#retry').click();await waitPaint(page);
+});
