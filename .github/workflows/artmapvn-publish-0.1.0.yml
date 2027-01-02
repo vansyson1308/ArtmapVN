@@ -1,0 +1,32 @@
+name: Publish verified ArtmapVN 0.1.0
+on:
+  push:
+    branches: ['tam/release-artmapvn-v0.1.0']
+    paths: ['.github/workflows/artmapvn-publish-0.1.0.yml']
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+concurrency:
+  group: artmapvn-release-v0.1.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'vansyson1308/ArtmapVN' && github.ref == 'refs/heads/tam/release-artmapvn-v0.1.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: vansyson1308/ArtmapVN
+      SOURCE: 15ba4d23dd6f48ae480f1c4f50e67e0399d8e34f
+      TREE: de77bb4e67499efcb5c480e1b088ee3b87df0eae
+      CANDIDATE_RUN: "53263656941"
+      PRIMARY_RUNS: "53268410701 53268410739 53268410685"
+      NATIVE_RUN: "53268410679"
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify exact merged source and successful CI; publish verified packages
+        shell: bash
+        run: bash .github/artmapvn-release-0.1.0.sh
