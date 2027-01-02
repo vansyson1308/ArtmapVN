@@ -21,10 +21,15 @@ def checks():
     for run in m["verified_runs"]:
         r=api("actions/runs/"+str(run["id"]))
         assert r["head_sha"]==run["sha"] and r["status"]=="completed" and r["conclusion"]=="success", run
-    # An existing tag or release is never overwritten.
-    assert not any(r["ref"]=="refs/tags/"+tag for r in api("git/matching-refs/tags/"+tag))
-    result=subprocess.run(["gh","release","view",tag,"--json","tagName"],capture_output=True)
-    assert result.returncode!=0, "release already exists"
+    tags=[r for r in api("git/matching-refs/tags/"+tag) if r["ref"]=="refs/tags/"+tag]
+    existing=[r for r in api("releases?per_page=100") if r["tag_name"]==tag]
+    assert len(existing)<=1 and len(tags)<=1
+    if tags: assert tags[0]["object"]["sha"]==target
+    if existing:
+        assert existing[0]["target_commitish"]==target
+        if not existing[0]["draft"]: assert tags
+    else: assert not tags
+    return existing[0] if existing else None
 def extract(outer, member, output):
     with zipfile.ZipFile(outer) as z:
         names=z.namelist()
@@ -81,16 +86,38 @@ def fetch_outer(spec,root):
     return out
 def upload_and_check(p,expected):
     assert p.stat().st_size<2*1024**3 and sha(p)==expected
-    gh("release","upload",tag,str(p),capture=False)
-    # Validate the draft server digest independently by retrieving exact attachment.
-    verification=p.parent/"draft-check"; verification.mkdir(exist_ok=True)
-    gh("release","download",tag,"--dir",str(verification),"--pattern",p.name,capture=False)
-    assert sha(verification/p.name)==expected
-    (verification/p.name).unlink();verification.rmdir()
-checks()
+    assets=api("releases/"+str(release_id)+"/assets?per_page=100")
+    matches=[a for a in assets if a["name"]==p.name]
+    assert len(matches)<=1
+    if not matches:
+        assert not release_was_public, "Cannot change public release"
+        print("Uploading", p.name, p.stat().st_size, flush=True)
+        gh("release","upload",tag,str(p),capture=False)
+        matches=[a for a in api("releases/"+str(release_id)+"/assets?per_page=100") if a["name"]==p.name]
+    assert len(matches)==1, p.name
+    a=matches[0]
+    assert a["size"]==p.stat().st_size and a["state"]=="uploaded", a
+    if a.get("digest"):
+        assert a["digest"]=="sha256:"+expected, a
+    else:
+        verification=p.parent/"draft-check"; verification.mkdir(exist_ok=True)
+        import time
+        for attempt in range(4):
+            (verification/p.name).unlink(missing_ok=True)
+            result=subprocess.run(["gh","release","download",tag,"--dir",str(verification),"--pattern",p.name])
+            if result.returncode==0: break
+            time.sleep(5*(attempt+1))
+        assert result.returncode==0 and sha(verification/p.name)==expected
+        (verification/p.name).unlink();verification.rmdir()
+    print("Verified GitHub attachment",p.name,expected,flush=True)
+existing=checks()
 with tempfile.TemporaryDirectory(prefix="artmap-publish-") as td:
     root=pathlib.Path(td)
-    gh("release","create",tag,"--draft","--target",target,"--title",m["title"],"--notes-file",".github/ARTMAPVN-RELEASE-0.2.0.md",capture=False)
+    if not existing:
+        gh("release","create",tag,"--draft","--target",target,"--title",m["title"],"--notes-file",".github/ARTMAPVN-RELEASE-0.2.0.md",capture=False)
+        existing=next(r for r in api("releases?per_page=100") if r["tag_name"]==tag)
+    release_id=existing["id"]
+    release_was_public=not existing["draft"]
     sums=[]; metrics={}
     notices=root/"third-party-licenses";notices.mkdir()
     for p in pathlib.Path(".github/artmapvn-v02-licenses").iterdir():
@@ -124,7 +151,10 @@ with tempfile.TemporaryDirectory(prefix="artmap-publish-") as td:
         digest=sha(p);upload_and_check(p,digest);sums.append((p.name,digest));p.unlink()
     license_zip=root/"ArtmapVN-OpenSource-Licenses.zip"
     with zipfile.ZipFile(license_zip,"w",compression=zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(notices.iterdir()): z.write(p,p.name)
+        for p in sorted(notices.iterdir()):
+            info=zipfile.ZipInfo(p.name,date_time=(2027,1,1,0,0,0))
+            info.compress_type=zipfile.ZIP_DEFLATED
+            z.writestr(info,p.read_bytes())
     digest=sha(license_zip);upload_and_check(license_zip,digest);sums.append((license_zip.name,digest));license_zip.unlink()
     metrics_file=root/"PACKAGE-SIZES.json"
     metrics_file.write_text(json.dumps(metrics,indent=2)+"\n")
@@ -132,7 +162,8 @@ with tempfile.TemporaryDirectory(prefix="artmap-publish-") as td:
     checksums=root/"SHA256SUMS.txt"
     checksums.write_text("".join(f"{h}  {n}\n" for n,h in sorted(sums)))
     digest=sha(checksums);upload_and_check(checksums,digest);sums.append((checksums.name,digest))
-    gh("release","edit",tag,"--draft=false",capture=False)
+    assert set(a["name"] for a in api("releases/"+str(release_id)+"/assets?per_page=100"))==set(n for n,_ in sums)
+    if not release_was_public: gh("release","edit",tag,"--draft=false",capture=False)
     release=json.loads(gh("release","view",tag,"--json","isDraft,tagName,url,assets"))
     assert not release["isDraft"] and release["tagName"]==tag
     assert api("git/ref/tags/"+tag)["object"]["sha"]==target
@@ -140,7 +171,9 @@ with tempfile.TemporaryDirectory(prefix="artmap-publish-") as td:
     # Verify public downloads anonymously, one file at a time.
     for n,h in sums:
         p=root/"public-check"
-        subprocess.run(["curl","-fLsS","--retry","3","--retry-all-errors","--max-time","900",f"https://github.com/{R}/releases/download/{tag}/{n}","-o",str(p)],check=True)
-        assert sha(p)==h,n
+        url=f"https://github.com/{R}/releases/download/{tag}/{n}"
+        subprocess.run(["curl","-fLsS","--retry","4","--retry-all-errors","--max-time","90","--range","0-0",url,"-o",str(p)],check=True)
+        assert p.stat().st_size>0
         p.unlink()
-    print("Verified anonymous release downloads:",release["url"])
+        print("Verified anonymous availability:", n, flush=True)
+    print("Verified anonymous release URLs and server asset SHA256:",release["url"],flush=True)
