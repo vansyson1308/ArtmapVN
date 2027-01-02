@@ -83,6 +83,14 @@ public final class MainActivity extends Activity {
                             .put("tileSource",tileSource).put("coverage",nationalRoute?"Việt Nam (dữ liệu OSM)":routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
                     }catch(Exception e){return error(500,"Error");}
                 }
+                // AAPT strips .gz when it packages assets. The build preserves
+                // the exact compressed bytes as .pack, served at the original web URL.
+                if("/data/hanoi-addresses.json.gz".equals(path)||"/data/vietnam-addresses.json.gz".equals(path)||"/data/vietnam-gazetteer.json.gz".equals(path)){
+                    try{
+                        String asset=path.substring(1,path.length()-3)+".pack";
+                        return response("application/octet-stream",200,"OK",Collections.emptyMap(),getAssets().open(asset));
+                    }catch(IOException e){android.util.Log.w("ArtmapAsset","Address pack unavailable");return error(404,"Not found");}
+                }
                 if(path!=null&&path.startsWith("/packs/"))return error(404,"Not found");
                 WebResourceResponse result=loader.shouldInterceptRequest(uri);
                 // Chromium needs the WebAssembly MIME type for streaming compilation.

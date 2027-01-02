@@ -12,7 +12,7 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
-    androidResources { noCompress += ['pmtiles', 'tar', 'wasm'] }
+    androidResources { noCompress += ['pmtiles', 'tar', 'wasm', 'pack'] }
     sourceSets { main { assets.srcDirs = [layout.buildDirectory.dir('generated/artmapAssets')] } }
     buildTypes { release { minifyEnabled false } }
 }
