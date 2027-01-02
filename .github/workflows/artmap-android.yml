@@ -52,16 +52,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
           ! grep -q 'android.permission.INTERNET' permissions.txt
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libvalhalla-wrapper.so'
-          python - <<'PYTHON'
-          import hashlib, pathlib, zipfile
-          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as apk:
-              for name in ['hanoi-addresses','vietnam-addresses','vietnam-gazetteer']:
-                  asset='data/'+name+'.json.pack'
-                  expected=pathlib.Path('app/build/generated/artmapAssets')/asset
-                  actual=apk.read('assets/'+asset)
-                  assert actual.startswith(b'\x1f\x8b') and hashlib.sha256(actual).digest()==hashlib.sha256(expected.read_bytes()).digest(), asset
-              print('APK contains all three byte-exact gzip search packs')
-          PYTHON 
+          python tools/verify-apk-search-packs.py
       - name: Emulator permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
