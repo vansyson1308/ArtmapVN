@@ -4,7 +4,9 @@
 
 ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass, Vietnam-inspired lacquer and ink wash, and a labeled atlas; customize palette parameters, search 26,594 named OSM points in a Vietnam snapshot, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally, share validated artistic settings and export a map artwork as PNG.
 
-**Run the application:** Node.js 24.5+, then:
+**Download:** [ArtmapVN 0.2.0 — Windows, Linux and Android beta](https://github.com/vansyson1308/ArtmapVN/releases/tag/artmapvn-v0.2.0).
+
+**Run from source:** Node.js 24.5+, then:
 
 ```sh
 cd apps/artmap-web
@@ -14,6 +16,28 @@ npm start
 ```
 
 Open http://127.0.0.1:4173. See [ArtmapVN application guide](apps/artmap-web/README.md) for architecture, data attribution, usage, tests and limitations. The preview uses a limited, configurable upstream tile source; it is not a live traffic/business directory service; optional private OSRM estimates require a configured graph.
+
+## Vietnam Offline Edition (0.2.0)
+
+A standalone artistic map and offline motorcycle-route experience for mainland Vietnam and nearby map-buffer areas. Data snapshot: 2027-01-01. Seven artwork styles, search, saved places, PNG poster export, road-route comparison and manual maneuver preview; optional foreground GPS tracking is a beta. No live traffic, Street View, automatic rerouting, voice instructions or field-certified navigation.
+
+**Released:** [ArtmapVN 0.2.0](https://github.com/vansyson1308/ArtmapVN/releases/tag/artmapvn-v0.2.0) is public for Windows/Linux x64 and Android beta. The existing 0.1.0 Hanoi release remains available. Installation and representative 34-province routing checks passed on [desktop](https://github.com/vansyson1308/ArtmapVN/actions/runs/53334416203) and [Android 15 emulator](https://github.com/vansyson1308/ArtmapVN/actions/runs/53335185889); physical phones and road use are not yet validated.
+
+[Windows ZIP](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/ArtmapVN-Vietnam-Windows-x64-v0.2.0.zip) · [Linux ZIP](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/ArtmapVN-Vietnam-Linux-x64-v0.2.0.zip) · [Android APK](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/ArtmapVN-Android-v0.2.0-beta.apk) · [Shared map](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/vietnam-mainland-20270101.pmtiles) · [Android routes](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/ArtmapVN-Vietnam-Routes.tar) · [Vietnamese installation guide](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/RELEASE-GUIDE-VI.md) · [Checksums](https://github.com/vansyson1308/ArtmapVN/releases/download/artmapvn-v0.2.0/SHA256SUMS.txt)
+
+### Windows / Linux (x64)
+
+- Download `ArtmapVN-Vietnam-Windows-x64-v0.2.0.zip` or `ArtmapVN-Vietnam-Linux-x64-v0.2.0.zip` (approximately 1.76 GB) and the shared **`vietnam-mainland-20270101.pmtiles`** (932,020,744 bytes / 889 MiB). Extract the ZIP into a new writable folder, then place the downloaded PMTiles file into the resulting `ArtmapVN/data/` folder.
+- Windows 10/11: double-click `START-ARTMAPVN.cmd`. Linux: run `sh START-ARTMAPVN.sh` inside the extracted folder. First run downloads checksum-pinned official Node.js and OSRM runtimes; thereafter the map, search and route calculations use local data. See [the full desktop installer guide](apps/artmap-web/tools/NATIONAL-RELEASE-START.md) for system prerequisites, disk space and Windows path caveats.
+- For a sample, open Đại học Giao thông vận tải, choose Chỉ đường, set 40 Hai Bà Trưng as the origin, motorcycle mode, and calculate. Leave the launcher open while using the app.
+
+### Android (beta, Android 7+; arm64-v8a / x86_64)
+
+Test-signed APK for manual installation, not a Play Store production release. Download `ArtmapVN-Android-v0.2.0-beta.apk` **and both official data files** `vietnam-mainland-20270101.pmtiles` and `ArtmapVN-Vietnam-Routes.tar`. Install the APK, open **Dữ liệu** inside ArtmapVN, select **Cài bản đồ Việt Nam chi tiết (PMTiles)** and pick the PMTiles file, then select **Cài định tuyến toàn quốc (TAR)** and pick the TAR. The app verifies and imports each pack, reloads after success, and shows the active data scope. Without both imports, only the bundled Hanoi / Vietnam overview scope is available. See [Android guide](apps/artmap-android/README.md) for complete installation steps and constraints.
+
+### Data and safety
+
+The mainland map uses zoom 0–15 tiles across a fixed bounding rectangle, not official administrative or territorial boundaries. Desktop OSRM and Android Valhalla use separate native motorcycle routing graphs produced from the same OSM Vietnam extract, not identical routing models. Named-place search plus 76,997 explicitly tagged OSM-address records and documented Hanoi aliases is not a verified address directory. Disconnected roads, islands and incomplete/outdated OSM tags may prevent or change a route. GPS beta estimates position relative to a manually calculated route; no automatic rerouting. Use while stationary, obey traffic signs. The separately downloadable source `vietnam-270101.osm.pbf` is for reproduction/licensing, not app installation. OSM attribution and data licensing are preserved. See [data notes](apps/artmap-web/tools/NATIONAL-OFFLINE-DATA.md).
 
 ---
 
