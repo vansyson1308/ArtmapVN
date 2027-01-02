@@ -7,4 +7,4 @@ export let CREDIT = env.VITE_ARTMAP_ATTRIBUTION || DEFAULT_CREDIT;
 export let SOURCE_LINK = env.VITE_ARTMAP_SOURCE_LINK || 'https://papers.reearth.land/attribution';
 export function tileUrl(z,x,y){return SOURCE_TEMPLATE.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y));}
 
-export function configureCredit(info){if(info?.mode==='offline'){CREDIT='Protomaps Basemap · © OpenStreetMap contributors · Natural Earth';SOURCE_LINK='https://www.openstreetmap.org/copyright';}}
+export function configureCredit(info){if(['offline','hybrid'].includes(info?.mode)){CREDIT='Protomaps Basemap · © OpenStreetMap contributors · Natural Earth';SOURCE_LINK='https://www.openstreetmap.org/copyright';}}

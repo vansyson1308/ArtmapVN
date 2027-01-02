@@ -24,6 +24,8 @@ public class OfflineSmokeTest {
     @Test public void actualOfflineHanoiSearchAndRoute()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             until(activity,"!!document.querySelector('#search') && isSecureContext && !!window.ArtmapAndroid",30000);
+            eval(activity,"window.ArtmapAndroid.setOnline(false);true");
+            until(activity,"!!window.ArtmapAndroid&&JSON.parse(ArtmapAndroid.dataStatus()).online===false&&!!document.querySelector('#search')",30000);
             until(activity,"!!document.querySelector('canvas[data-status=ready][data-empty=false]')",120000);
             eval(activity,"window.__cap=null;fetch('/api/capabilities').then(r=>r.json()).then(x=>window.__cap=x);true");
             until(activity,"window.__cap?.route===true&&window.__cap?.routeModes?.includes('motorcycle')",30000);
@@ -41,6 +43,8 @@ public class OfflineSmokeTest {
             until(activity,"!document.querySelector('#mobile-route').hidden && document.querySelector('#mobile-distance').textContent.includes('km')",120000);
             eval(activity,"document.querySelector('#mobile-preview').click();true");
             until(activity,"document.querySelector('#mobile-route-nav').hidden===false",15000);
+            eval(activity,"window.ArtmapAndroid.setOnline(true);true");
+            until(activity,"!!window.ArtmapAndroid&&JSON.parse(ArtmapAndroid.dataStatus()).online===true",30000);
         }
     }
 }

@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 import java.security.MessageDigest;
 
-/** Local secure-origin WebView; no INTERNET permission, no remote JS, no route/GPS upload. */
+/** Secure local WebView; allowlisted archive ranges only. No remote JS or coordinate uploads. */
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://appassets.androidplatform.net";
     private static final int LOCATION=10, EXPORT=11, IMPORT_MAP=12, IMPORT_ROUTE=13;
@@ -27,6 +27,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     private LocalGps gps;
     private RouteEngine router;
+    private RemoteArchive remote;
+    private volatile boolean online;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private byte[] exportData;
@@ -38,6 +40,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         router=new RouteEngine(this);
+        remote=new RemoteArchive(new File(getCacheDir(),"ranges-v020"));
+        online=getPreferences(MODE_PRIVATE).getBoolean("online",true);
         gps=new LocalGps(this,(id,value)->{if(web!=null)web.evaluateJavascript("window.__artmapLocationResult?.("+JSONObject.quote(id)+","+JSONObject.quote(value.toString())+")",null);});
         routePack=hasAsset("packs/routes.tar")&&hasAsset("packs/valhalla.json");
         nationalPack=hasAsset("packs/vietnam.pmtiles");
@@ -68,6 +72,13 @@ public final class MainActivity extends Activity {
                 if(!local(uri))return error(403,"Forbidden");
                 String path=uri.getPath();
                 if("/packs/hanoi.pmtiles".equals(path)||"/packs/vietnam.pmtiles".equals(path))return range(req,path.substring(1));
+                if("/api/archive/vietnam-online".equals(path)){
+                    if(!online||!"GET".equals(req.getMethod()))return error(404,"Offline mode");
+                    try{long offset=Long.parseLong(uri.getQueryParameter("offset"));int length=Integer.parseInt(uri.getQueryParameter("length"));
+                        byte[] bytes=remote.read(RemoteArchive.MAP,RemoteArchive.MAP_SIZE,offset,length);
+                        return response("application/octet-stream",200,"OK",Collections.singletonMap("Content-Length",String.valueOf(bytes.length)),new ByteArrayInputStream(bytes));
+                    }catch(Exception e){return error(503,"Network map unavailable");}
+                }
                 if("/api/archive/hanoi".equals(path)||"/api/archive/vietnam".equals(path)){
                     try{
                         long offset=Long.parseLong(uri.getQueryParameter("offset"));
@@ -78,9 +89,10 @@ public final class MainActivity extends Activity {
                 }
                 if("/api/capabilities".equals(path)){
                     try{
-                        JSONObject tileSource=new JSONObject().put("mode","offline").put("archives",new org.json.JSONArray().put(new JSONObject().put("name",detailedMap?"Việt Nam (vùng đất liền) · z15":nationalPack?"Việt Nam tổng quan (z12) · Hà Nội chi tiết":"Trung tâm Hà Nội").put("dataDate","2027-01-01")));
-                        return json(new JSONObject().put("route",routePack||nationalRoute).put("routeModes",(routePack||nationalRoute)?new org.json.JSONArray().put("motorcycle").put("car"):new org.json.JSONArray())
-                            .put("tileSource",tileSource).put("coverage",nationalRoute?"Việt Nam (dữ liệu OSM)":routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
+                        JSONObject tileSource=new JSONObject().put("mode",online&&!detailedMap?"hybrid":"offline").put("archives",new org.json.JSONArray().put(new JSONObject().put("name",detailedMap?"Việt Nam (vùng đất liền) · z15":online?"Việt Nam online · z15":nationalPack?"Việt Nam tổng quan (z12) · Hà Nội chi tiết":"Trung tâm Hà Nội").put("dataDate","2027-01-01")));
+                        boolean available=routePack||nationalRoute||online&&packManifest.optLong("routeSize",0)>0;
+                        return json(new JSONObject().put("route",available).put("routeModes",available?new org.json.JSONArray().put("motorcycle").put("car"):new org.json.JSONArray())
+                            .put("tileSource",tileSource).put("coverage",nationalRoute?"Việt Nam offline (OSM)":online?"Việt Nam online (OSM)":routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
                     }catch(Exception e){return error(500,"Error");}
                 }
                 // AAPT strips .gz when it packages assets. The build preserves
@@ -123,6 +135,8 @@ public final class MainActivity extends Activity {
         web.loadUrl(ORIGIN+"/index.html");
     }
     WebView testWebView(){return web;}
+    long testMapBytes(){return remote.mapBytes.get();}
+    long testRouteBytes(){return remote.routeBytes.get();}
     private static boolean local(Uri url){return "https".equals(url.getScheme())&&"appassets.androidplatform.net".equals(url.getHost())&&(url.getPort()==-1||url.getPort()==443);}
     private boolean hasAsset(String path){try(InputStream ignored=getAssets().open(path)){return true;}catch(IOException e){return false;}}
     private static WebResourceResponse response(String mime,int status,String reason,Map<String,String> headers,InputStream stream){return new WebResourceResponse(mime,null,status,reason,headers,stream);}
@@ -183,9 +197,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void stopLocation(String id){runOnUiThread(()->gps.stop(id));}
         @JavascriptInterface public String packs(){return detailedMap?"full":nationalPack?"overview":"hanoi";}
         @JavascriptInterface public String dataStatus(){
-            try{return new JSONObject().put("map",detailedMap?"full":nationalPack?"overview":"hanoi").put("route",nationalRoute?"vietnam":routePack?"hanoi":"none").put("routeImport",packManifest.optString("routeSha256","").matches("[a-f0-9]{64}")).toString();}
+            try{return new JSONObject().put("online",online).put("map",detailedMap?"full":nationalPack?"overview":"hanoi").put("route",nationalRoute?"vietnam":routePack?"hanoi":"none").put("routeImport",packManifest.optString("routeSha256","").matches("[a-f0-9]{64}")).toString();}
             catch(Exception e){return "{}";}
         }
+        @JavascriptInterface public void setOnline(boolean enabled){runOnUiThread(()->{online=enabled;getPreferences(MODE_PRIVATE).edit().putBoolean("online",enabled).apply();router.cancelOnline();web.reload();});}
+        @JavascriptInterface public void cancelRoute(){router.cancelOnline();}
         @JavascriptInterface public void importPack(String kind){
             if(!kind.equals("map")&&!kind.equals("route"))return;
             if(kind.equals("route")&&!packManifest.optString("routeSha256","").matches("[a-f0-9]{64}"))return;
@@ -195,7 +211,16 @@ public final class MainActivity extends Activity {
             if(!key.matches("[0-9]{1,10}")||input.length()>8192)return;
             tasks.execute(()->{
                 String result;
-                try{result=(routePack||nationalRoute)?router.route(input):"{\"code\":\"Disabled\"}";}catch(Exception|LinkageError e){android.util.Log.w("ArtmapRoute","Native route failed: "+e.getClass().getSimpleName());result="{\"code\":\"NoRoute\"}";}
+                try{
+                    if(nationalRoute||!online)result=(routePack||nationalRoute)?router.route(input):"{\"code\":\"Disabled\"}";
+                    else {
+                        // A quick bundled Hanoi result needs no remote requests. Other routes stream the national graph.
+                        JSONObject q=RouteEngine.request(input);org.json.JSONArray points=q.getJSONArray("locations");boolean hanoi=routePack;
+                        for(int i=0;i<points.length();i++){JSONObject p=points.getJSONObject(i);double lat=p.getDouble("lat"),lon=p.getDouble("lon");hanoi&=lat>20.95&&lat<21.1&&lon>105.73&&lon<105.94;}
+                        result=hanoi?router.route(input):"{\"code\":\"NoRoute\"}";
+                        if(!"Ok".equals(new JSONObject(result).optString("code")))result=online?router.routeOnline(input,remote,packManifest.optLong("routeSize",0)):"{\"code\":\"Unavailable\"}";
+                    }
+                }catch(Exception|LinkageError e){android.util.Log.w("ArtmapRoute","Native route failed: "+e.getClass().getSimpleName());result="{\"code\":\"Unavailable\"}";}
                 final String js="window.__artmapRouteResult("+JSONObject.quote(key)+","+JSONObject.quote(result)+")";
                 runOnUiThread(()->{if(web!=null)web.evaluateJavascript(js,null);});
             });
