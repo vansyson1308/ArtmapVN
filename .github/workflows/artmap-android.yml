@@ -66,14 +66,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            cd apps/artmap-android
-            adb shell cmd location set-location-enabled true
-            (while true; do adb emu geo fix 105.854041 21.028333 >/dev/null 2>&1 || true; sleep 3; done) &
-            gps_pid=$!
-            trap 'kill "$gps_pid" 2>/dev/null || true' EXIT
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest
-            adb logcat -d > android-logcat.txt
+          script: bash apps/artmap-android/tools/emulator-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,126 @@
+name: ArtmapVN Android national device retest
+on:
+  workflow_dispatch:
+  push:
+    branches: ['tam/artmap-android']
+    paths: ['.github/workflows/artmap-android-national-device.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build web app and regression tests
+        working-directory: apps/artmap-web
+        run: npm ci && npm test && npm run build
+      - name: Prepare local map and route data for candidate
+        run: bash apps/artmap-android/tools/stage-hanoi-ci.sh
+      - name: Wait for exact national data artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 50); do
+            actual=$(gh api repos/vansyson1308/ArtmapVN/actions/runs/53327916911 --jq .head_sha)
+            test "$actual" = d94d9bc7f27046f356eea98ad1b0cc2136771ebd
+            count=$(gh api repos/vansyson1308/ArtmapVN/actions/runs/53327916911/artifacts --jq '[.artifacts[] | select(.name=="ArtmapVN-Android-National-Data" and .expired==false)] | length')
+            if test "$count" = 1; then exit 0; fi
+            status=$(gh api repos/vansyson1308/ArtmapVN/actions/runs/53327916911 --jq .status)
+            if test "$status" = completed; then exit 1; fi
+            sleep 30
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Android-National-Data
+          run-id: 53327916911
+          github-token: ${{ github.token }}
+          path: android-national-data
+      - name: Validate exact data pack and copy manifest
+        run: |
+          cd android-national-data
+          sha256sum -c SHA256SUMS.txt
+          python - <<'PYTHON'
+          import json,hashlib,pathlib
+          p=pathlib.Path('.')
+          m=json.load(open('manifest.json'))
+          assert m['sourcePbfSha256']=='bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617'
+          route=p/'ArtmapVN-Vietnam-Routes.tar'
+          with route.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==m['routeSha256']
+          assert route.stat().st_size==m['routeSize']
+          assert m['mapSha256']=='1fbbd2ce7288b0ff0eba1c5e97132444b875bee46111c1f90e94c346fc9e734a'
+          assert len(json.load(open('province-routes.json')))==34 and all(x['status']=='pass' for x in json.load(open('province-routes.json')))
+          assert len(json.load(open('province-tiles.json')))==34 and all(x['status']==200 for x in json.load(open('province-tiles.json')))
+          PYTHON
+          cp manifest.json province-routes.json ../apps/artmap-android/app/build/generated/artmapAssets/packs/
+      - name: Trim build intermediates
+        run: |
+          rm -rf android-source-data
+          df -h .
+      - name: Locate or install Android SDK
+        run: |
+          sdk="${ANDROID_HOME:-$RUNNER_TEMP/android-sdk}"
+          if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$sdk/cmdline-tools"
+            curl -fLsS --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/cmdline.zip"
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  $RUNNER_TEMP/cmdline.zip" | sha256sum -c
+            unzip -q "$RUNNER_TEMP/cmdline.zip" -d "$sdk/cmdline-tools"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          (set +o pipefail; yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null)
+      - name: SDK and compile APKs
+        working-directory: apps/artmap-android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
+          ! grep -q 'android.permission.INTERNET' permissions.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libvalhalla-wrapper.so' 
+      - name: Emulator permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android launch and local route
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 8192
+          disable-animations: true
+          script: bash apps/artmap-android/tools/emulator-smoke.sh national
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArtmapVN-Android-National-QA
+          path: |
+            apps/artmap-android/app/build/reports/androidTests/
+            apps/artmap-android/app/build/outputs/androidTest-results/
+            apps/artmap-android/android-logcat.txt
+            apps/artmap-android/national-instrumentation.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ArtmapVN-Android-National-APK
+          path: apps/artmap-android/app/build/outputs/apk/debug/app-debug.apk

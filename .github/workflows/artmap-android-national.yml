@@ -1,8 +1,5 @@
 name: ArtmapVN Android national candidate
 on:
-  push:
-    branches: ['tam/artmap-android']
-    paths: ['.github/workflows/artmap-android-national.yml', 'apps/artmap-android/**', 'apps/artmap-web/src/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -79,20 +76,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 8192
           disable-animations: true
-          script: |
-            cd apps/artmap-android
-            adb shell cmd location set-location-enabled true
-            (while true; do adb emu geo fix 105.854041 21.028333 >/dev/null 2>&1 || true; sleep 3; done) &
-            gps_pid=$!
-            trap 'kill "$gps_pid" 2>/dev/null || true' EXIT
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest
-            adb shell run-as vn.artmap.app mkdir -p cache
-            adb shell -T 'run-as vn.artmap.app sh -c "cat > cache/candidate-map.pmtiles"' < ../../android-national-data/ArtmapVN-Vietnam-Map.pmtiles
-            adb shell -T 'run-as vn.artmap.app sh -c "cat > cache/candidate-routes.tar"' < ../../android-national-data/ArtmapVN-Vietnam-Routes.tar
-            adb shell run-as vn.artmap.app ls -lh cache/candidate-map.pmtiles cache/candidate-routes.tar
-            adb shell am instrument -w -r -e class vn.artmap.app.NationalPackTest vn.artmap.app.test/androidx.test.runner.AndroidJUnitRunner | tee national-instrumentation.txt
-            grep -F 'OK (1 test)' national-instrumentation.txt
-            adb logcat -d > android-logcat.txt
+          script: bash apps/artmap-android/tools/emulator-smoke.sh national
       - uses: actions/upload-artifact@v4
         if: always()
         with:
