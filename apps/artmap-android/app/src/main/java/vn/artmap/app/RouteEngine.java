@@ -35,7 +35,8 @@ final class RouteEngine implements Closeable {
         if (raw.length()>8192) throw new IOException("Request too large");
         JSONObject query=request(raw);
         if(engine==null) {
-            File tar=new File(context.getFilesDir(),"routes.tar");
+            File national=new File(context.getFilesDir(),"routes-national.tar");
+            File tar=national.isFile()?national:new File(context.getFilesDir(),"routes.tar");
             if(!tar.isFile()){
                 File tmp=new File(context.getFilesDir(),"routes.tmp");
                 try(InputStream in=context.getAssets().open("packs/routes.tar"); OutputStream out=new FileOutputStream(tmp)){copy(in,out);}

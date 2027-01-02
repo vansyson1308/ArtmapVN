@@ -1,3 +1,4 @@
+import {searchProvinces} from './provinces.js';
 import {isAndroid,saveNativePng} from './android-route.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -50,7 +51,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
-let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false;
+let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false,nationalAddressIndex=false;
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
 let tileInfo={mode:'unknown'};
@@ -116,6 +117,24 @@ let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
 const map=L.map('map',{zoomControl:false,attributionControl:false,preferCanvas:true,minZoom:2,maxZoom:15,worldCopyJump:true,zoomSnap:1}).setView([selected.lat,selected.lng],selected.zoom);
 L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
 const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
+if(isAndroid()){
+ const status=JSON.parse(window.ArtmapAndroid.dataStatus());
+ const button=document.createElement('button');button.id='android-packs';button.type='button';button.className='android-pack';button.textContent=language==='vi'?'Dữ liệu':'Data';
+ document.querySelector('.map-top').append(button);
+ const dialog=document.createElement('dialog');dialog.id='android-pack-dialog';dialog.className='dialog';dialog.innerHTML=`<h2>Dữ liệu offline / Offline data</h2><p id="android-pack-status"></p><button type="button" id="import-map">Cài bản đồ Việt Nam chi tiết (PMTiles)</button><button type="button" id="import-route">Cài định tuyến toàn quốc (TAR)</button><p>Chỉ nhập gói chính thức có SHA-256 đúng. Tải dữ liệu từ trang phát hành rồi mở tệp đã tải.</p><button type="button" id="close-packs">Đóng / Close</button>`;
+ document.body.append(dialog);
+ dialog.querySelector('#android-pack-status').textContent=(status.map==='full'?'Bản đồ Việt Nam chi tiết':'Hà Nội chi tiết · Việt Nam tổng quan')+' · '+(status.route==='vietnam'?'Định tuyến toàn quốc':status.route==='hanoi'?'Định tuyến trung tâm Hà Nội':'Chưa có định tuyến');
+ dialog.querySelector('#import-route').hidden=!status.routeImport;
+ dialog.querySelector('#import-map').onclick=()=>window.ArtmapAndroid.importPack('map');
+ dialog.querySelector('#import-route').onclick=()=>window.ArtmapAndroid.importPack('route');
+ dialog.querySelector('#close-packs').onclick=()=>dialog.close();button.onclick=()=>dialog.showModal();
+ // Until a verified full z15 archive is installed, cap outside the included detailed Hanoi area.
+ if(status.map!=='full'){
+   const limit=()=>{const c=map.getCenter();const local=c.lat>20.8&&c.lat<21.3&&c.lng>105.55&&c.lng<106.15;const max=local?15:12;if(map.getMaxZoom()!==max)map.setMaxZoom(max);};
+   map.on('moveend',limit);limit();
+ }
+}
+
 layer.style=activeStyle;layer.params={...styleParams};layer.language=language;
 layer.addTo(map);
 const journeyLayer=L.layerGroup().addTo(map);
@@ -168,8 +187,8 @@ function renderControls(){
 function renderSelected(){
  $('place-name').textContent=named(selected);
  $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
- $('place-source').hidden=!['osm','gazetteer','address'].includes(selected.source);
- $('place-source').textContent=selected.source==='address'?addressSource(selected):selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
+ $('place-source').hidden=!['osm','gazetteer','address','province'].includes(selected.source);
+ $('place-source').textContent=selected.source==='province'?selected.country:selected.source==='address'?addressSource(selected):selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
  const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
  $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
 }
@@ -180,7 +199,7 @@ function renderSaved(){
 }
 function ensureAddresses(force=false){
  if(addressIndex||addressPromise||addressFailed||(!force&&searchKey(query).length<2))return;
- addressPromise=loadAddressIndex(new URL('data/hanoi-addresses.json.gz',document.baseURI)).then(index=>{addressIndex=index;}).catch(()=>{addressFailed=true;}).finally(()=>{addressPromise=null;renderResults();renderPlannerResults();});
+ addressPromise=loadAddressIndex(new URL('data/vietnam-addresses.json.gz',document.baseURI)).then(index=>{nationalAddressIndex=true;return index;}).catch(()=>loadAddressIndex(new URL('data/hanoi-addresses.json.gz',document.baseURI))).then(index=>{addressIndex=index;}).catch(()=>{addressFailed=true;}).finally(()=>{addressPromise=null;renderResults();renderPlannerResults();});
 }
 function ensureGazetteer(force=false){
  if(gazetteerIndex||gazetteerPromise||(!force&&gazetteerFailed)||(!force&&searchKey(query).length<2))return;
@@ -195,7 +214,7 @@ function searchAll(q){
  const address=searchAddresses(q,addressIndex,map.getCenter());
  const local=localSearch(q,visiblePoints).filter(p=>!curated.some(c=>duplicate(p,c)));
  const national=searchGazetteer(q,gazetteerIndex,map.getCenter()).filter(p=>![...curated,...local,...address].some(c=>duplicate(p,c)));
- return [...address,...curated,...national,...local];
+ return [...address,...searchProvinces(q),...curated,...national,...local];
 }
 function computeSearch(){return searchAll(query);}
 function renderResults(){
@@ -207,7 +226,7 @@ function renderResults(){
  const local=currentSearch.filter(p=>p.source==='osm'),national=currentSearch.filter(p=>p.source==='gazetteer'),addresses=currentSearch.filter(p=>p.source==='address'),curatedResults=currentSearch.filter(p=>!['osm','gazetteer','address'].includes(p.source));
  const waiting=curated[0]?.id!=='coordinates'?(gazetteerPromise||addressPromise?'<p>'+esc(t('gazetteerLoading'))+'</p>':gazetteerFailed?'<p>'+esc(t('gazetteerError'))+' <button id="gazetteer-retry" type="button">'+esc(t('gazetteerRetry'))+'</button></p>':''):'';
  if(!currentSearch.length){box.innerHTML=waiting||'<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
- box.innerHTML=(addresses.length?'<div class="result-heading">'+t('addressIndex')+'</div>'+rows(addresses):'')+(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
+ box.innerHTML=(addresses.length?'<div class="result-heading">'+(nationalAddressIndex?(language==='vi'?'Địa chỉ Việt Nam đã được lập bản đồ · OSM':'Mapped Vietnam addresses · OSM'):t('addressIndex'))+'</div>'+rows(addresses):'')+(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
 }
 function projectPoint(p){
  const center=map.getCenter(),lng=p.lng+360*Math.round((center.lng-p.lng)/360);

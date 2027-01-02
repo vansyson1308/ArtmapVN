@@ -34,4 +34,9 @@ cp "$work/hanoi.pmtiles" "$packs/packs/hanoi.pmtiles"
 cp "$work/vietnam.pmtiles" "$packs/packs/vietnam.pmtiles"
 cp "$work/hanoi-valhalla.tar" "$packs/packs/routes.tar"
 cp "$work/config.json" "$packs/packs/valhalla.json"
-sha256sum "$packs/packs/"*
+# Reproduce nationally mapped street addresses from pinned regional source.
+curl -fLsS --retry 2 https://download.geofabrik.de/asia/vietnam/vietnam-270101.osm.pbf -o "$work/vietnam-270101.osm.pbf"
+echo "bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617  $work/vietnam-270101.osm.pbf"|sha256sum -c
+python apps/artmap-android/tools/build-vietnam-address-db.py "$work/vietnam-270101.osm.pbf" "$work/addresses.sqlite"
+python apps/artmap-android/tools/export-vietnam-addresses.py "$work/addresses.sqlite" "$root/apps/artmap-web/public/data/hanoi-addresses.json.gz" "$packs/data/vietnam-addresses.json.gz"
+sha256sum "$packs/packs/"* "$packs/data/vietnam-addresses.json.gz"

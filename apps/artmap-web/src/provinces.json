@@ -1,0 +1,274 @@
+[
+  {
+    "id": "74132064",
+    "name": "Hà Nội",
+    "label": "Thành phố Hà Nội",
+    "lat": 21.028333,
+    "lng": 105.854041,
+    "place": "Hà Nội"
+  },
+  {
+    "id": "369487083",
+    "name": "Hải Phòng",
+    "label": "Thành phố Hải Phòng",
+    "lat": 20.883097,
+    "lng": 106.679038,
+    "place": "Hải Phòng"
+  },
+  {
+    "id": "369487099",
+    "name": "Huế",
+    "label": "Thành phố Huế",
+    "lat": 16.463932,
+    "lng": 107.586339,
+    "place": "Huế"
+  },
+  {
+    "id": "369487028",
+    "name": "Đà Nẵng",
+    "label": "Thành phố Đà Nẵng",
+    "lat": 16.068501,
+    "lng": 108.224024,
+    "place": "Đà Nẵng"
+  },
+  {
+    "id": "948325197",
+    "name": "Cần Thơ",
+    "label": "Thành phố Cần Thơ",
+    "lat": 10.036205,
+    "lng": 105.787266,
+    "place": "Cần Thơ"
+  },
+  {
+    "id": "369486734",
+    "name": "Thành phố Hồ Chí Minh",
+    "label": "Thành phố Hồ Chí Minh",
+    "lat": 10.773726,
+    "lng": 106.716601,
+    "place": "Thành phố Hồ Chí Minh"
+  },
+  {
+    "id": "369486922",
+    "name": "Cao Bằng",
+    "label": "Tỉnh Cao Bằng",
+    "lat": 22.665781,
+    "lng": 106.258782,
+    "place": "Cao Bằng"
+  },
+  {
+    "id": "428504674",
+    "name": "Điện Biên",
+    "label": "Tỉnh Điện Biên",
+    "lat": 21.392359,
+    "lng": 103.01599,
+    "place": "Điện Biên Phủ"
+  },
+  {
+    "id": "14172975430",
+    "name": "Hà Tĩnh",
+    "label": "Tỉnh Hà Tĩnh",
+    "lat": 18.34285,
+    "lng": 105.897779,
+    "place": "Hà Tĩnh"
+  },
+  {
+    "id": "369487061",
+    "name": "Lai Châu",
+    "label": "Tỉnh Lai Châu",
+    "lat": 22.38621,
+    "lng": 103.470244,
+    "place": "Lai Châu"
+  },
+  {
+    "id": "4055201266",
+    "name": "Lạng Sơn",
+    "label": "Tỉnh Lạng Sơn",
+    "lat": 21.851054,
+    "lng": 106.762181,
+    "place": "Lạng Sơn"
+  },
+  {
+    "id": "13142490026",
+    "name": "Nghệ An",
+    "label": "Tỉnh Nghệ An",
+    "lat": 18.672251,
+    "lng": 105.674112,
+    "place": "Phường Thành Vinh"
+  },
+  {
+    "id": "1539344551",
+    "name": "Quảng Ninh",
+    "label": "Tỉnh Quảng Ninh",
+    "lat": 20.956263,
+    "lng": 107.076321,
+    "place": "Quảng Ninh"
+  },
+  {
+    "id": "13142490083",
+    "name": "Thanh Hóa",
+    "label": "Tỉnh Thanh Hóa",
+    "lat": 19.799603,
+    "lng": 105.786373,
+    "place": "Hạc Thành"
+  },
+  {
+    "id": "369487088",
+    "name": "Sơn La",
+    "label": "Tỉnh Sơn La",
+    "lat": 21.32696,
+    "lng": 103.914384,
+    "place": "Sơn La"
+  },
+  {
+    "id": "14109370853",
+    "name": "Tuyên Quang",
+    "label": "Tỉnh Tuyên Quang",
+    "lat": 21.819978,
+    "lng": 105.217483,
+    "place": "Tuyên Quang"
+  },
+  {
+    "id": "14109301789",
+    "name": "Lào Cai",
+    "label": "Tỉnh Lào Cai",
+    "lat": 22.500394,
+    "lng": 103.96559,
+    "place": "Thành phố Lào Cai"
+  },
+  {
+    "id": "14109428753",
+    "name": "Thái Nguyên",
+    "label": "Tỉnh Thái Nguyên",
+    "lat": 21.595426,
+    "lng": 105.838774,
+    "place": "Thái Nguyên"
+  },
+  {
+    "id": "369486936",
+    "name": "Phú Thọ",
+    "label": "Tỉnh Phú Thọ",
+    "lat": 21.313548,
+    "lng": 105.394632,
+    "place": "Việt Trì"
+  },
+  {
+    "id": "1539105345",
+    "name": "Bắc Ninh",
+    "label": "Tỉnh Bắc Ninh",
+    "lat": 21.275857,
+    "lng": 106.200857,
+    "place": "Bắc Ninh"
+  },
+  {
+    "id": "13155709564",
+    "name": "Hưng Yên",
+    "label": "Tỉnh Hưng Yên",
+    "lat": 20.662567,
+    "lng": 106.058483,
+    "place": "Phố Hiến"
+  },
+  {
+    "id": "369486919",
+    "name": "Ninh Bình",
+    "label": "Tỉnh Ninh Bình",
+    "lat": 20.257248,
+    "lng": 105.971889,
+    "place": "Hoa Lư"
+  },
+  {
+    "id": "13004000359",
+    "name": "Quảng Trị",
+    "label": "Tỉnh Quảng Trị",
+    "lat": 17.466815,
+    "lng": 106.604481,
+    "place": "Đồng Hới"
+  },
+  {
+    "id": "369486914",
+    "name": "Quảng Ngãi",
+    "label": "Tỉnh Quảng Ngãi",
+    "lat": 15.123233,
+    "lng": 108.803827,
+    "place": "Quảng Ngãi"
+  },
+  {
+    "id": "369487091",
+    "name": "Gia Lai",
+    "label": "Tỉnh Gia Lai",
+    "lat": 13.976976,
+    "lng": 108.001628,
+    "place": "Pleiku"
+  },
+  {
+    "id": "13955251794",
+    "name": "Khánh Hòa",
+    "label": "Tỉnh Khánh Hòa",
+    "lat": 12.247185,
+    "lng": 109.189207,
+    "place": "Nha Trang"
+  },
+  {
+    "id": "369486906",
+    "name": "Lâm Đồng",
+    "label": "Tỉnh Lâm Đồng",
+    "lat": 11.940242,
+    "lng": 108.437576,
+    "place": "Đà Lạt"
+  },
+  {
+    "id": "2502425156",
+    "name": "Đắk Lắk",
+    "label": "Tỉnh Đắk Lắk",
+    "lat": 12.679702,
+    "lng": 108.044668,
+    "place": "Buôn Ma Thuột"
+  },
+  {
+    "id": "10297919210",
+    "name": "Đồng Nai",
+    "label": "Tỉnh Đồng Nai",
+    "lat": 10.918288,
+    "lng": 106.848154,
+    "place": "Đồng Nai"
+  },
+  {
+    "id": "369487072",
+    "name": "Tây Ninh",
+    "label": "Tỉnh Tây Ninh",
+    "lat": 11.313655,
+    "lng": 106.096697,
+    "place": "Thành phố Tây Ninh"
+  },
+  {
+    "id": "1527965399",
+    "name": "Vĩnh Long",
+    "label": "Tỉnh Vĩnh Long",
+    "lat": 10.254809,
+    "lng": 105.971467,
+    "place": "Vĩnh Long"
+  },
+  {
+    "id": "12945891070",
+    "name": "Đồng Tháp",
+    "label": "Tỉnh Đồng Tháp",
+    "lat": 10.4529,
+    "lng": 105.6314,
+    "place": "Cao Lãnh"
+  },
+  {
+    "id": "369486925",
+    "name": "Cà Mau",
+    "label": "Tỉnh Cà Mau",
+    "lat": 9.1762,
+    "lng": 105.150841,
+    "place": "Cà Mau"
+  },
+  {
+    "id": "369487039",
+    "name": "An Giang",
+    "label": "Tỉnh An Giang",
+    "lat": 10.01071,
+    "lng": 105.083262,
+    "place": "Rạch Giá"
+  }
+]

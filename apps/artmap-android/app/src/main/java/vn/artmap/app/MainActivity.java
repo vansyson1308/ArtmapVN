@@ -17,23 +17,34 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
+import java.security.MessageDigest;
 
 /** Local secure-origin WebView; no INTERNET permission, no remote JS, no route/GPS upload. */
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://appassets.androidplatform.net";
-    private static final int LOCATION=10, EXPORT=11;
+    private static final int LOCATION=10, EXPORT=11, IMPORT_MAP=12, IMPORT_ROUTE=13;
     private final ExecutorService tasks=Executors.newSingleThreadExecutor();
     private WebView web;
     private RouteEngine router;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private byte[] exportData;
-    private boolean routePack, nationalPack;
+    private boolean routePack, nationalPack, detailedMap, nationalRoute;
+    private JSONObject packManifest=new JSONObject();
+    private boolean importing=false;
+    private static final String FULL_MAP_SHA="1fbbd2ce7288b0ff0eba1c5e97132444b875bee46111c1f90e94c346fc9e734a";
+    private static final long FULL_MAP_LIMIT=1100L*1024*1024;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         router=new RouteEngine(this);
         routePack=hasAsset("packs/routes.tar")&&hasAsset("packs/valhalla.json");
         nationalPack=hasAsset("packs/vietnam.pmtiles");
+        detailedMap=new File(getFilesDir(),"vietnam-full.pmtiles").isFile();
+        try(InputStream in=getAssets().open("packs/manifest.json")){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+            packManifest=new JSONObject(out.toString("UTF-8"));
+        }catch(Exception ignored){}
+        nationalRoute=new File(getFilesDir(),"routes-national.tar").isFile()&&packManifest.optString("routeSha256","").matches("[a-f0-9]{64}");
         FrameLayout frame=new FrameLayout(this); web=new WebView(this); frame.addView(web);
         setContentView(frame);
         frame.setOnApplyWindowInsetsListener((view,insets)->{
@@ -57,9 +68,9 @@ public final class MainActivity extends Activity {
                 if("/packs/hanoi.pmtiles".equals(path)||"/packs/vietnam.pmtiles".equals(path))return range(req,path.substring(1));
                 if("/api/capabilities".equals(path)){
                     try{
-                        JSONObject tileSource=new JSONObject().put("mode","offline").put("archives",new org.json.JSONArray().put(new JSONObject().put("name",nationalPack?"Việt Nam tổng quan (z12) · Hà Nội chi tiết":"Trung tâm Hà Nội").put("dataDate","2027-01-01")));
-                        return json(new JSONObject().put("route",routePack).put("routeModes",routePack?new org.json.JSONArray().put("motorcycle").put("car"):new org.json.JSONArray())
-                            .put("tileSource",tileSource).put("coverage",routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
+                        JSONObject tileSource=new JSONObject().put("mode","offline").put("archives",new org.json.JSONArray().put(new JSONObject().put("name",detailedMap?"Việt Nam (vùng đất liền) · z15":nationalPack?"Việt Nam tổng quan (z12) · Hà Nội chi tiết":"Trung tâm Hà Nội").put("dataDate","2027-01-01")));
+                        return json(new JSONObject().put("route",routePack||nationalRoute).put("routeModes",(routePack||nationalRoute)?new org.json.JSONArray().put("motorcycle").put("car"):new org.json.JSONArray())
+                            .put("tileSource",tileSource).put("coverage",nationalRoute?"Việt Nam (dữ liệu OSM)":routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
                     }catch(Exception e){return error(500,"Error");}
                 }
                 if(path!=null&&path.startsWith("/packs/"))return error(404,"Not found");
@@ -106,6 +117,15 @@ public final class MainActivity extends Activity {
         if(header==null)return error(400,"Range required");
         Matcher m=Pattern.compile("bytes=([0-9]+)-([0-9]+)").matcher(header);
         if(!m.matches())return error(416,"Invalid range");
+        File imported=new File(getFilesDir(),"vietnam-full.pmtiles");
+        if(name.equals("packs/vietnam.pmtiles")&&detailedMap){
+            try(RandomAccessFile file=new RandomAccessFile(imported,"r")){
+                long total=file.length(), start=Long.parseLong(m.group(1)), end=Math.min(Long.parseLong(m.group(2)),total-1);
+                if(start<0||end<start||end-start+1>16L*1024*1024)return error(416,"Invalid range");
+                int count=(int)(end-start+1);byte[] bytes=new byte[count];file.seek(start);file.readFully(bytes);
+                return response("application/octet-stream",206,"Partial Content",rangeHeaders(start,end,total,count),new ByteArrayInputStream(bytes));
+            }catch(Exception e){return error(500,"Read error");}
+        }
         try(AssetFileDescriptor afd=getAssets().openFd(name)){
             long total=afd.getLength(),start=Long.parseLong(m.group(1)),end=Math.min(Long.parseLong(m.group(2)),total-1);
             if(start<0||end<start||end-start+1>16L*1024*1024)return error(416,"Invalid range");
@@ -118,12 +138,21 @@ public final class MainActivity extends Activity {
         }catch(FileNotFoundException e){return error(404,"Not found");}catch(Exception e){return error(500,"Read error");}
     }
     private final class NativeBridge {
-        @JavascriptInterface public String packs(){return nationalPack?"hanoi,vietnam":"hanoi";}
+        @JavascriptInterface public String packs(){return detailedMap?"full":nationalPack?"overview":"hanoi";}
+        @JavascriptInterface public String dataStatus(){
+            try{return new JSONObject().put("map",detailedMap?"full":nationalPack?"overview":"hanoi").put("route",nationalRoute?"vietnam":routePack?"hanoi":"none").put("routeImport",packManifest.optString("routeSha256","").matches("[a-f0-9]{64}")).toString();}
+            catch(Exception e){return "{}";}
+        }
+        @JavascriptInterface public void importPack(String kind){
+            if(!kind.equals("map")&&!kind.equals("route"))return;
+            if(kind.equals("route")&&!packManifest.optString("routeSha256","").matches("[a-f0-9]{64}"))return;
+            runOnUiThread(()->{if(importing)return;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,kind.equals("map")?IMPORT_MAP:IMPORT_ROUTE);});
+        }
         @JavascriptInterface public void route(String key,String input){
             if(!key.matches("[0-9]{1,10}")||input.length()>8192)return;
             tasks.execute(()->{
                 String result;
-                try{result=routePack?router.route(input):"{\"code\":\"Disabled\"}";}catch(Exception|LinkageError e){result="{\"code\":\"NoRoute\"}";}
+                try{result=(routePack||nationalRoute)?router.route(input):"{\"code\":\"Disabled\"}";}catch(Exception|LinkageError e){result="{\"code\":\"NoRoute\"}";}
                 final String js="window.__artmapRouteResult("+JSONObject.quote(key)+","+JSONObject.quote(result)+")";
                 runOnUiThread(()->{if(web!=null)web.evaluateJavascript(js,null);});
             });
@@ -142,6 +171,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if((code==IMPORT_MAP||code==IMPORT_ROUTE)&&result==RESULT_OK&&data!=null&&data.getData()!=null){importPackFile(code,data.getData());return;}
         if(code==EXPORT){byte[] bytes=exportData;exportData=null;
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&bytes!=null){
                 Uri target=data.getData();tasks.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(target)){
@@ -149,6 +179,32 @@ public final class MainActivity extends Activity {
                 }catch(IOException e){runOnUiThread(()->Toast.makeText(this,"Không lưu được tranh",Toast.LENGTH_LONG).show());}});
             }
         }
+    }
+    private void importPackFile(int kind,Uri uri){
+        if(importing)return;
+        final boolean map=kind==IMPORT_MAP;
+        final String hash=map?FULL_MAP_SHA:packManifest.optString("routeSha256","");
+        final long limit=map?FULL_MAP_LIMIT:packManifest.optLong("routeSize",0);
+        if(!hash.matches("[a-f0-9]{64}")||limit<=0)return;
+        if(getFilesDir().getUsableSpace()<limit+64L*1024*1024){Toast.makeText(this,"Không đủ dung lượng trống",Toast.LENGTH_LONG).show();return;}
+        importing=true;
+        ProgressDialog dialog=new ProgressDialog(this);dialog.setMessage("Đang kiểm tra và cài dữ liệu offline…");dialog.setCancelable(false);dialog.show();
+        tasks.execute(()->{
+            File target=new File(getFilesDir(),map?"vietnam-full.pmtiles":"routes-national.tar"),tmp=new File(getFilesDir(),target.getName()+".tmp");
+            String error=null;
+            try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
+                if(in==null)throw new IOException("Không đọc được tệp");
+                MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] buf=new byte[1024*1024];long size=0;int n;
+                while((n=in.read(buf))!=-1){size+=n;if(size>limit)throw new IOException("Tệp quá lớn");digest.update(buf,0,n);out.write(buf,0,n);}
+                StringBuilder actual=new StringBuilder();for(byte b:digest.digest())actual.append(String.format(Locale.ROOT,"%02x",b&255));
+                if(!actual.toString().equals(hash))throw new IOException("Sai SHA-256: hãy tải đúng gói dữ liệu chính thức");
+                out.flush();
+                if(!tmp.renameTo(target))throw new IOException("Không lưu được dữ liệu");
+                if(map)detailedMap=true;else{router.close();nationalRoute=true;}
+            }catch(Exception e){tmp.delete();error=e.getMessage();}
+            final String message=error;
+            runOnUiThread(()->{importing=false;dialog.dismiss();if(message!=null)Toast.makeText(this,message,Toast.LENGTH_LONG).show();else {Toast.makeText(this,"Đã cài gói dữ liệu",Toast.LENGTH_LONG).show();web.reload();}});
+        });
     }
     @Override public void onBackPressed(){
         if(web==null){super.onBackPressed();return;}
