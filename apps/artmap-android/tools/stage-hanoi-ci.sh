@@ -39,4 +39,10 @@ curl -fLsS --retry 2 https://download.geofabrik.de/asia/vietnam/vietnam-270101.o
 echo "bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617  $work/vietnam-270101.osm.pbf"|sha256sum -c
 python apps/artmap-android/tools/build-vietnam-address-db.py "$work/vietnam-270101.osm.pbf" "$work/addresses.sqlite"
 python apps/artmap-android/tools/export-vietnam-addresses.py "$work/addresses.sqlite" "$root/apps/artmap-web/public/data/hanoi-addresses.json.gz" "$packs/data/vietnam-addresses.json.gz"
-sha256sum "$packs/packs/"* "$packs/data/vietnam-addresses.json.gz"
+# Android AAPT strips the .gz suffix when packaging gzip assets. Preserve original
+# gzip bytes under a neutral extension and serve the existing web URL explicitly.
+for name in hanoi-addresses vietnam-addresses vietnam-gazetteer; do
+    test -s "$packs/data/$name.json.gz"
+    mv "$packs/data/$name.json.gz" "$packs/data/$name.json.pack"
+done
+sha256sum "$packs/packs/"* "$packs/data/"*.json.pack

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['tam/artmap-android']
-    paths: ['.github/workflows/artmap-android-national-device.yml']
+    paths: ['.github/workflows/artmap-android-national-device.yml', 'apps/artmap-android/app/src/**', 'apps/artmap-web/src/android-*.js']
 permissions:
   contents: read
   actions: read
@@ -94,7 +94,8 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
           ! grep -q 'android.permission.INTERNET' permissions.txt
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libvalhalla-wrapper.so' 
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libvalhalla-wrapper.so'
+          python tools/verify-apk-search-packs.py
       - name: Emulator permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -118,6 +119,7 @@ jobs:
             apps/artmap-android/app/build/reports/androidTests/
             apps/artmap-android/app/build/outputs/androidTest-results/
             apps/artmap-android/android-logcat.txt
+            apps/artmap-android/device-failure.png
             apps/artmap-android/national-instrumentation.txt
       - uses: actions/upload-artifact@v4
         if: success()

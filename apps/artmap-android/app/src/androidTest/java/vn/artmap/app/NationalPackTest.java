@@ -45,7 +45,7 @@ public class NationalPackTest {
             until(activity,"!!document.querySelector('[data-result=\"province:13955251794\"]')",30000);
             eval(activity,"document.querySelector('[data-result=\"province:13955251794\"]').click();true");
             until(activity,"document.querySelector('#place-name').textContent.includes('Khánh Hòa')",30000);
-            until(activity,"!!document.querySelector('canvas[data-status=ready]')",120000);
+            until(activity,"!!document.querySelector('canvas[data-status=ready][data-empty=false]')",120000);
         }
         // Use actual native actor in emulator with exact province pairs verified by host-side QA.
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();

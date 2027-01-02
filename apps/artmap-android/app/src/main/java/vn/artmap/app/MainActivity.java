@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private static final int LOCATION=10, EXPORT=11, IMPORT_MAP=12, IMPORT_ROUTE=13;
     private final ExecutorService tasks=Executors.newSingleThreadExecutor();
     private WebView web;
+    private LocalGps gps;
     private RouteEngine router;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -37,6 +38,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         router=new RouteEngine(this);
+        gps=new LocalGps(this,(id,value)->{if(web!=null)web.evaluateJavascript("window.__artmapLocationResult?.("+JSONObject.quote(id)+","+JSONObject.quote(value.toString())+")",null);});
         routePack=hasAsset("packs/routes.tar")&&hasAsset("packs/valhalla.json");
         nationalPack=hasAsset("packs/vietnam.pmtiles");
         detailedMap=new File(getFilesDir(),"vietnam-full.pmtiles").isFile();
@@ -66,6 +68,14 @@ public final class MainActivity extends Activity {
                 if(!local(uri))return error(403,"Forbidden");
                 String path=uri.getPath();
                 if("/packs/hanoi.pmtiles".equals(path)||"/packs/vietnam.pmtiles".equals(path))return range(req,path.substring(1));
+                if("/api/archive/hanoi".equals(path)||"/api/archive/vietnam".equals(path)){
+                    try{
+                        long offset=Long.parseLong(uri.getQueryParameter("offset"));
+                        int length=Integer.parseInt(uri.getQueryParameter("length"));
+                        byte[] bytes=readArchive(path.endsWith("/hanoi")?"packs/hanoi.pmtiles":"packs/vietnam.pmtiles",offset,length);
+                        return response("application/octet-stream",200,"OK",Collections.singletonMap("Content-Length",String.valueOf(bytes.length)),new ByteArrayInputStream(bytes));
+                    }catch(FileNotFoundException e){return error(404,"Not found");}catch(Exception e){android.util.Log.w("ArtmapAsset","Archive read failed: "+e.getClass().getSimpleName());return error(400,"Invalid archive read");}
+                }
                 if("/api/capabilities".equals(path)){
                     try{
                         JSONObject tileSource=new JSONObject().put("mode","offline").put("archives",new org.json.JSONArray().put(new JSONObject().put("name",detailedMap?"Việt Nam (vùng đất liền) · z15":nationalPack?"Việt Nam tổng quan (z12) · Hà Nội chi tiết":"Trung tâm Hà Nội").put("dataDate","2027-01-01")));
@@ -73,10 +83,18 @@ public final class MainActivity extends Activity {
                             .put("tileSource",tileSource).put("coverage",nationalRoute?"Việt Nam (dữ liệu OSM)":routePack?"Trung tâm Hà Nội (gói thử nghiệm)":"").put("dataDate","").toString());
                     }catch(Exception e){return error(500,"Error");}
                 }
+                // AAPT strips .gz when it packages assets. The build preserves
+                // the exact compressed bytes as .pack, served at the original web URL.
+                if("/data/hanoi-addresses.json.gz".equals(path)||"/data/vietnam-addresses.json.gz".equals(path)||"/data/vietnam-gazetteer.json.gz".equals(path)){
+                    try{
+                        String asset=path.substring(1,path.length()-3)+".pack";
+                        return response("application/octet-stream",200,"OK",Collections.emptyMap(),getAssets().open(asset));
+                    }catch(IOException e){android.util.Log.w("ArtmapAsset","Address pack unavailable");return error(404,"Not found");}
+                }
                 if(path!=null&&path.startsWith("/packs/"))return error(404,"Not found");
                 WebResourceResponse result=loader.shouldInterceptRequest(uri);
                 // Chromium needs the WebAssembly MIME type for streaming compilation.
-                if(result!=null&&path!=null&&path.endsWith(".wasm"))result.setMimeType("application/wasm");
+                if(result!=null&&path!=null){if(path.endsWith(".wasm"))result.setMimeType("application/wasm");else if(path.endsWith(".js"))result.setMimeType("application/javascript");}
                 return result!=null?result:error(404,"Not found");
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
@@ -90,8 +108,12 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new NativeBridge(),"ArtmapAndroid");
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onConsoleMessage(ConsoleMessage message){
+                if(message.messageLevel()==ConsoleMessage.MessageLevel.ERROR||message.messageLevel()==ConsoleMessage.MessageLevel.WARNING)android.util.Log.w("ArtmapWeb",message.message());
+                return true;
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
-                if(!ORIGIN.equals(origin)){callback.invoke(origin,false,false);return;}
+                if(!local(Uri.parse(origin))){callback.invoke(origin,false,false);return;}
                 if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){callback.invoke(origin,true,false);return;}
                 geoCallback=callback;geoOrigin=origin;
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION);
@@ -109,6 +131,25 @@ public final class MainActivity extends Activity {
     private static Map<String,String> rangeHeaders(long start,long end,long total,int count){
         Map<String,String> headers=new HashMap<>(); headers.put("Content-Range","bytes "+start+"-"+end+"/"+total);
         headers.put("Content-Length",String.valueOf(count));headers.put("Accept-Ranges","bytes");return headers;
+    }
+    private byte[] readArchive(String name,long start,int length)throws IOException{
+        if(start<0||length<=0||length>16*1024*1024)throw new IOException("Invalid archive offset/length");
+        File imported=new File(getFilesDir(),"vietnam-full.pmtiles");
+        if(name.equals("packs/vietnam.pmtiles")&&detailedMap){
+            try(RandomAccessFile file=new RandomAccessFile(imported,"r")){
+                if(start>=file.length())throw new EOFException();
+                byte[] bytes=new byte[(int)Math.min(length,file.length()-start)];file.seek(start);file.readFully(bytes);return bytes;
+            }
+        }
+        try(AssetFileDescriptor afd=getAssets().openFd(name)){
+            long total=afd.getLength();if(start>=total)throw new EOFException();
+            byte[] bytes=new byte[(int)Math.min(length,total-start)];
+            try(InputStream in=afd.createInputStream()){
+                long skipped=0;while(skipped<start){long n=in.skip(start-skipped);if(n<=0)throw new EOFException();skipped+=n;}
+                new DataInputStream(in).readFully(bytes);
+            }
+            return bytes;
+        }
     }
     private WebResourceResponse range(WebResourceRequest req,String name){
         if(!"GET".equals(req.getMethod()))return error(405,"Method not allowed");
@@ -138,6 +179,8 @@ public final class MainActivity extends Activity {
         }catch(FileNotFoundException e){return error(404,"Not found");}catch(Exception e){return error(500,"Read error");}
     }
     private final class NativeBridge {
+        @JavascriptInterface public void startLocation(String id,boolean watch,int timeout){runOnUiThread(()->gps.start(id,watch,timeout));}
+        @JavascriptInterface public void stopLocation(String id){runOnUiThread(()->gps.stop(id));}
         @JavascriptInterface public String packs(){return detailedMap?"full":nationalPack?"overview":"hanoi";}
         @JavascriptInterface public String dataStatus(){
             try{return new JSONObject().put("map",detailedMap?"full":nationalPack?"overview":"hanoi").put("route",nationalRoute?"vietnam":routePack?"hanoi":"none").put("routeImport",packManifest.optString("routeSha256","").matches("[a-f0-9]{64}")).toString();}
@@ -167,6 +210,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] values){
         super.onRequestPermissionsResult(code,permissions,values);
+        if(code==LocalGps.PERMISSION){gps.permissionResult();return;}
         if(code==LOCATION&&geoCallback!=null){boolean allowed=false;for(int value:values)allowed|=value==PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin,allowed,false);geoCallback=null;geoOrigin=null;}
     }
@@ -214,5 +258,6 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause(){super.onPause();if(web!=null){web.evaluateJavascript("document.getElementById('nav-exit')?.click()",null);web.onPause();}}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
-    @Override protected void onDestroy(){if(web!=null){web.removeJavascriptInterface("ArtmapAndroid");web.destroy();web=null;}tasks.execute(()->router.close());tasks.shutdown();super.onDestroy();}
+    @Override protected void onStop(){if(gps!=null)gps.stopAll();super.onStop();}
+    @Override protected void onDestroy(){if(gps!=null)gps.stopAll();if(web!=null){web.removeJavascriptInterface("ArtmapAndroid");web.destroy();web=null;}tasks.execute(()->router.close());tasks.shutdown();super.onDestroy();}
 }

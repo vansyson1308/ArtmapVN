@@ -1,3 +1,4 @@
+import {getGeolocation} from './android-geolocation.js';
 import {searchProvinces} from './provinces.js';
 import {isAndroid,saveNativePng} from './android-route.js';
 import L from 'leaflet';
@@ -365,11 +366,11 @@ for(const field of ['from','to']){
  input.addEventListener('focus',()=>{planner.focus=field;renderPlannerResults();});
  box.onclick=e=>{const b=e.target.closest('[data-planner-result]');if(!b)return;const p=planner.results[Number(b.dataset.plannerResult)];if(p){planner[field]=p;input.value=named(p);planner.focus=null;renderPlannerResults();}};
 }
-$('planner-location').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));navigator.geolocation.getCurrentPosition(({coords})=>{planner.from={id:'current-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:15};$('planner-from').value=named(planner.from);planner.focus=null;renderPlannerResults();},()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+$('planner-location').onclick=()=>{if(!getGeolocation())return showToast(t('locDenied'));getGeolocation().getCurrentPosition(({coords})=>{planner.from={id:'current-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:15};$('planner-from').value=named(planner.from);planner.focus=null;renderPlannerResults();},()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
 document.querySelector('.planner-modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&!b.disabled){planner.mode=b.dataset.mode;renderPlanner();}};
 function renderInstructions(){
  const steps=road?.steps??[];
- $('gps-start').disabled=!steps.length||!navigator.geolocation||!window.isSecureContext;
+ $('gps-start').disabled=!steps.length||!getGeolocation()||!window.isSecureContext;
  $('gps-start').textContent=t(gps?'gpsStop':'gpsStart');$('nav-mode').textContent=t(gps?'gpsTitle':'navPreview');
  $('nav-banner').hidden=!gps&&(stepIndex<0||stepIndex>=steps.length);$('nav-exit').setAttribute('aria-label',t('navExit'));
  $('route-instructions').hidden=!steps.length;
@@ -452,13 +453,13 @@ function clearGPSDot(){
 function stopGPS(render=true){
  if(!gps)return;
  const old=gps;gps=null;
- if(old.watch!==null)navigator.geolocation.clearWatch(old.watch);
+ if(old.watch!==null)getGeolocation().clearWatch(old.watch);
  clearTimeout(gpsTimer);clearGPSDot();$('share').disabled=false;stepIndex=-1;
  if(render){renderInstructions();drawJourney();}
 }
 function startGPS(){
  if(gps){stopGPS();return;}
- if(!navigator.geolocation||!window.isSecureContext){showToast(t('gpsDenied'));return;}
+ if(!getGeolocation()||!window.isSecureContext){showToast(t('gpsDenied'));return;}
  const shape=prepareProgress(road);if(!shape){showToast(t('gpsUnsupported'));return;}
  if(!window.confirm(t('gpsConfirm')))return;
  clearTimeout(shareTimer);stepIndex=-1;$('share').disabled=true;
@@ -467,7 +468,7 @@ function startGPS(){
   clearTimeout(gpsTimer);gpsTimer=setTimeout(()=>{if(gps!==session)return;session.result={status:'uncertain'};stepIndex=-1;clearGPSDot();renderInstructions();drawJourney();},16000);
  }
  expire();
- session.watch=navigator.geolocation.watchPosition(fix=>{
+ session.watch=getGeolocation().watchPosition(fix=>{
   if(gps!==session)return;
   const result=updateProgress(session.shape,session.progress,fix);
   session.result=result;if(result.progress)session.progress=result.progress;
@@ -520,7 +521,7 @@ $('search').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';$('sear
 $('save-place').addEventListener('click',()=>{const i=favorites.findIndex(p=>p.lat===selected.lat&&p.lng===selected.lng);if(i>=0)favorites.splice(i,1);else favorites.push({...selected});storage.set('artmapvn.favorites',favorites);renderSelected();renderSaved();});
 $('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-favorite],[data-remove]');if(!b)return;if(b.hasAttribute('data-remove')){favorites.splice(Number(b.dataset.remove),1);storage.set('artmapvn.favorites',favorites);renderSaved();renderSelected();}else {const p=favorites[Number(b.dataset.favorite)];if(p)choosePlace(p);}});
 $('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('fit-vietnam').onclick=()=>map.setView([16,106],6);
-$('locate').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));showToast(t('locating'));navigator.geolocation.getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+$('locate').onclick=()=>{if(!getGeolocation())return showToast(t('locDenied'));showToast(t('locating'));getGeolocation().getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
 $('retry').onclick=()=>layer.setArt(activeStyle,styleParams,language);
 $('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();scheduleLink();};
 $('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-nearby]');if(b){const p=nearbyResults.find(p=>p.id===b.dataset.nearby);if(p)choosePlace(p,false);}});

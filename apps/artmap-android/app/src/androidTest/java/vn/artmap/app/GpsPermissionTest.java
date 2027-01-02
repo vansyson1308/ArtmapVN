@@ -24,12 +24,12 @@ public class GpsPermissionTest {
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             long deadline=SystemClock.elapsedRealtime()+30000;
             do{if("true".equals(eval(activity,"isSecureContext&&!!document.querySelector('#locate')")))break;SystemClock.sleep(500);}while(SystemClock.elapsedRealtime()<deadline);
-            assertEquals("true",eval(activity,"isSecureContext&&!!navigator.geolocation"));
+            assertEquals("true",eval(activity,"isSecureContext&&!!window.ArtmapAndroid"));
             // CI injects a Hanoi location in the emulator; grant only explicit foreground permissions.
             InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(context.getPackageName(),Manifest.permission.ACCESS_COARSE_LOCATION);
             InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(context.getPackageName(),Manifest.permission.ACCESS_FINE_LOCATION);
             assertEquals(PackageManager.PERMISSION_GRANTED,context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
-            eval(activity,"window.__gpsCheck=null;navigator.geolocation.getCurrentPosition(p=>{window.__gpsCheck=Math.abs(p.coords.latitude-21.028333)<0.02&&Math.abs(p.coords.longitude-105.854041)<0.02},e=>{window.__gpsCheck=false},{enableHighAccuracy:true,maximumAge:0,timeout:30000});true");
+            eval(activity,"window.__gpsCheck=null;window.__artmapLocationResult=(id,text)=>{let p=JSON.parse(text);window.__gpsCheck=p.error?'error:'+p.error.code+':'+p.error.message:Math.abs(p.coords.latitude-21.028333)<0.02&&Math.abs(p.coords.longitude-105.854041)<0.02};ArtmapAndroid.startLocation('1',false,30000);true");
             deadline=SystemClock.elapsedRealtime()+40000;
             String result="null";
             do{result=eval(activity,"window.__gpsCheck");if(!"null".equals(result))break;SystemClock.sleep(500);}while(SystemClock.elapsedRealtime()<deadline);
