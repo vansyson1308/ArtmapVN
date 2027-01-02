@@ -16,7 +16,7 @@ function Assert-Sha([string]$File,[string]$Expected) {
 }
 function Run-Native([string]$Exe,[string[]]$Arguments) {
   & $Exe @Arguments
-  if ($LASTEXITCODE -ne 0) { throw "$Exe failed ($LASTEXITCODE)" }
+  if ($LASTEXITCODE -ne 0) { throw ("{0} failed ({1}, 0x{1:X8})" -f $Exe, $LASTEXITCODE) }
 }
 function Fetch-Verified([string]$Url,[string]$File,[string]$Expected) {
   Run-Native 'curl.exe' @('-fL','--retry','4','--retry-all-errors','--connect-timeout','20','--max-time','240','-o',($File+'.part'),$Url)
@@ -31,6 +31,35 @@ try {
   Fetch-Verified 'https://github.com/Project-OSRM/osrm-backend/releases/download/v26.4.0/node_osrm-v26.4.0-8-win32-x64-Release.tar.gz' 'osrm-win.tar.gz' '56d98df8a5217baed89c1f0f621fb9b9fbec3204c9ae4c3330f72d343789aa76'
   New-Item -ItemType Directory -Path 'osrm' | Out-Null
   Run-Native 'tar.exe' @('-xf','osrm-win.tar.gz','-C','osrm')
+  # The upstream Windows Node archive omits DLLs imported by its CLI builders.
+  # Match upstream v26.4.0 conanfile.py: oneTBB 2021.12.0, bzip2 1.0.8.
+  # These build-only dependencies are not shipped in the ArtmapVN release ZIP.
+  Fetch-Verified 'https://github.com/oneapi-src/oneTBB/releases/download/v2021.12.0/oneapi-tbb-2021.12.0-win.zip' 'tbb-win.zip' '4dc8c86fd308af6f0339d256ee0649e6e59a30872cf912e9000b1ca84442b3f6'
+  Expand-Archive -LiteralPath 'tbb-win.zip' -DestinationPath 'tbb'
+  $bin = Join-Path $Out 'osrm/binding_napi_v8'
+  foreach ($dll in @('tbb12.dll','tbbmalloc.dll','tbbmalloc_proxy.dll','tbbbind.dll','tbbbind_2_0.dll','tbbbind_2_5.dll')) {
+    Copy-Item -LiteralPath "tbb/oneapi-tbb-2021.12.0/redist/intel64/vc14/$dll" -Destination $bin
+  }
+  Fetch-Verified 'https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz' 'bzip2-1.0.8.tar.gz' 'ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269'
+  Run-Native 'tar.exe' @('-xf','bzip2-1.0.8.tar.gz')
+  # Build the stock C sources with the stock export list (only DLL name changes).
+  # Use the MSVC C runtime, matching the official extractor's imported ABI.
+  $def = (Get-Content -Raw -LiteralPath 'bzip2-1.0.8/libbz2.def') -replace '(?im)^LIBRARY\s+LIBBZ2', 'LIBRARY bz2'
+  [IO.File]::WriteAllText((Join-Path $Out 'bzip2-1.0.8/bz2.def'), $def, [Text.Encoding]::ASCII)
+  @'
+cmake_minimum_required(VERSION 3.21)
+project(ArtmapBzip2 C)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+add_library(bz2 SHARED blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c bz2.def)
+target_compile_definitions(bz2 PRIVATE _CRT_SECURE_NO_WARNINGS)
+'@ | Set-Content -Encoding ascii -LiteralPath 'bzip2-1.0.8/CMakeLists.txt'
+  Run-Native 'cmake.exe' @('-S','bzip2-1.0.8','-B','bzip2-build','-A','x64')
+  Run-Native 'cmake.exe' @('--build','bzip2-build','--config','Release','--parallel','2')
+  Copy-Item -LiteralPath 'bzip2-build/Release/bz2.dll' -Destination $bin
+  foreach ($exe in @('osrm-extract.exe','osrm-partition.exe','osrm-customize.exe','osrm-routed.exe')) {
+    Run-Native (Join-Path $bin $exe) @('--version')
+  }
+
   Fetch-Verified 'https://registry.npmjs.org/@project-osrm/osrm/-/osrm-26.4.0.tgz' 'osrm-profiles.tgz' '0a2591de275e734d73c02d291ac179c3338688721713a1e22d6ec7df5b74fa11'
   Run-Native 'tar.exe' @('-xf','osrm-profiles.tgz')
   Copy-Item -LiteralPath (Join-Path $App 'tools/motorcycle-artmapvn.lua') -Destination 'package/profiles/'
