@@ -15,7 +15,7 @@ def main():
     paths={}
     for file in (APP/"dist").rglob("*"):
         if file.is_file():paths[file.relative_to(APP).as_posix()]=file
-    for name in ["server.mjs","routing.mjs","start-artmap.cmd","start-artmap.sh","start-artmap-hanoi.cmd","start-artmap-hanoi.sh","START-HERE.txt","README.md","ROUTING.md"]:
+    for name in ["server.mjs","routing.mjs","start-artmap.cmd","start-artmap.sh","start-artmap-hanoi.cmd","start-artmap-hanoi.sh","start-artmap-motorcycle.cmd","start-artmap-motorcycle.sh","START-HERE.txt","README.md","ROUTING.md"]:
         paths[name]=APP/name
     for file in APP.glob("R*-QC.md"):paths["QC/"+file.name]=file
     for name in ["LICENSE-APACHE","LICENSE-MIT"]:paths["licenses/"+name]=REPO/name
@@ -25,6 +25,8 @@ def main():
     paths["licenses/Ezu-LICENSE-APACHE"]=APP/"node_modules/@reearth/ezu/LICENSE-APACHE"
     paths["tools/extract-vietnam-gazetteer.py"]=APP/"tools/extract-vietnam-gazetteer.py"
     paths["tools/extract-hanoi-roads.py"]=APP/"tools/extract-hanoi-roads.py"
+    paths["tools/extract-hanoi-addresses.py"]=APP/"tools/extract-hanoi-addresses.py"
+    paths["tools/motorcycle-artmapvn.lua"]=APP/"tools/motorcycle-artmapvn.lua"
     missing=[n for n,p in paths.items() if not p.is_file()]
     if missing:cli.error("Missing: "+", ".join(missing))
     manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":True}

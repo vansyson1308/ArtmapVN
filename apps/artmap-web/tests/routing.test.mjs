@@ -36,3 +36,16 @@ test('HTTP route POST forbids cross-origin or non-JSON input and strips point na
   assert.deepEqual(got,stops);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('motorcycle uses only dedicated configured endpoint and requires actual maneuver steps',async()=>{
+ const steps=[{name:'Phố Hai Bà Trưng',distance:716,duration:60,maneuver:{type:'depart',modifier:'right',location:[105.8542,21.0285]}},{name:'',distance:0,duration:0,maneuver:{type:'arrive',location:[105.85,21.0355]}}];
+ const response={...raw,routes:[{...raw.routes[0],legs:[{steps}]}]};
+ assert.equal(parseRoute(raw,2,'motorcycle').status,502);
+ const motor=parseRoute(response,2,'motorcycle');
+ assert.equal(motor.status,200);assert.equal(motor.data.mode,'motorcycle');assert.equal(motor.data.steps.length,2);
+ assert.equal(motor.data.steps[0].name,'Phố Hai Bà Trưng');
+ let called='';
+ const router=makeRouter({base:'https://car.example',motorcycleBase:'https://motor.example',fetcher:async u=>{called=u.hostname;assert.equal(u.searchParams.get('steps'),'true');return new Response(JSON.stringify(response));}});
+ assert.deepEqual(router.modes,['car','motorcycle']);assert.equal((await router.route(stops,'motorcycle')).data.mode,'motorcycle');assert.equal(called,'motor.example');
+ assert.equal((await makeRouter({base:'https://car.example'}).route(stops,'motorcycle')).data.code,'Disabled');
+});

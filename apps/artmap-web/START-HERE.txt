@@ -18,7 +18,7 @@ DỮ LIỆU & GIỚI HẠN
 Bản đồ vẽ từ dữ liệu địa lý OSM/Protomaps thật. Bản đồ nền cần Internet và nguồn tile được phép;
 chỉ mục tìm kiếm 26.594 nút OSM vùng Việt Nam (snapshot 31/12/2026) lưu cục bộ.
 Nguồn mặc định là preview, không dành cho tải hàng loạt/công suất thương mại.
-Không có giao thông trực tiếp, chỉ đường từng bước, Street View hoặc xác minh giờ mở cửa.
+Không có GPS chỉ đường trực tiếp, giao thông trực tiếp, Street View hoặc xác minh giờ mở cửa.
 Hành trình mặc định chỉ đo đường chim bay. Tuyến ô tô thật cần router OSRM riêng đã cấu hình.
 Gói Hanoi-Router tùy chọn có dữ liệu trung tâm Hà Nội, không phải toàn Việt Nam.
 Xem ROUTING.md và README.md. Windows/macOS chưa chạy thực tế trong VM Linux;
@@ -27,3 +27,12 @@ web đã kiểm tra ở Chromium desktop và viewport mobile, không phải thi�
 Nếu không mở được: kiểm tra node --version, mở terminal từ thư mục đã giải nén và chạy
 node --use-env-proxy server.mjs
 Nếu bản đồ không tải, bấm Thử lại, kiểm tra mạng/nhà cung cấp. Tác phẩm không giả lập địa lý.
+
+ĐƯỜNG XE MÁY (R10 • HÀ NỘI TRUNG TÂM)
+Giải nén riêng ArtmapVN-Hanoi-Motorcycle.zip, chạy START-ROUTER.cmd (Windows)
+hoặc sh START-ROUTER.sh (Linux x86_64). Lần đầu tải OSRM chính thức; không tắt cửa sổ router.
+Trong thư mục ArtmapVN, chạy start-artmap-motorcycle.cmd hoặc sh start-artmap-motorcycle.sh.
+Tìm Đại học Giao thông vận tải, chọn cổng (3 Cầu Giấy), bấm Chỉ đường, nhập
+40 Hai Bà Trưng, chọn Naforimex, Xe máy, Tìm đường. Chọn Bắt đầu xem chỉ dẫn.
+Đây là mô phỏng từng bước trên tuyến OSM đã tính, KHÔNG theo dõi GPS trực tiếp.
+Tuyến chỉ trong phạm vi dữ liệu, điểm 40 Hai Bà Trưng xấp xỉ tâm tòa nhà.

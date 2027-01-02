@@ -317,3 +317,42 @@ test('missing national index retains ordinary curated and coordinate search',asy
  await page.locator('#search').fill('21.0285,105.8542');await page.locator('#search-form button').click();
  await expect(page.locator('#place-name')).toHaveText('Tọa độ đã chọn');expect(attempts).toBe(2);
 });
+
+test('motorcycle directions from verified address alias to mapped university gate on mobile',async({page})=>{
+ const liveMotor=process.env.ARTMAP_MOTOR_LIVE==='1';
+ if(!liveMotor){
+  await page.route('**/api/capabilities',r=>r.fulfill({json:{route:true,routeMode:'motorcycle',routeModes:['motorcycle'],coverage:'Hanoi central region'}}));
+  await page.route('**/api/route',r=>r.fulfill({json:{code:'Ok',mode:'motorcycle',distanceMeters:6079.9,durationSeconds:557.2,geometry:[[21.024789,105.851647],[21.026551,105.845023],[21.028853,105.803054]],waypoints:[{lat:21.024638,lng:105.851597,snapMeters:17.5},{lat:21.028853,lng:105.803054,snapMeters:0}],steps:[{type:'depart',name:'Phố Hai Bà Trưng',modifier:'right',distanceMeters:716,durationSeconds:60,lat:21.024638,lng:105.851597},{type:'turn',modifier:'right',name:'Phố Thợ Nhuộm',distanceMeters:188,durationSeconds:20,lat:21.026551,lng:105.845023},{type:'arrive',name:'',modifier:'',distanceMeters:0,durationSeconds:0,lat:21.028853,lng:105.803054}]}}));
+ }
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await setup(page,{width:430,height:816});await waitPaint(page);
+ await page.locator('#search').fill('Đại học giao thông vận tải');
+ const campus=page.locator('[data-result="addr:node:7715460674:alias"]');
+ await expect(campus).toBeVisible({timeout:20000});await campus.click();
+ await expect(page.locator('#place-name')).toContainText('Đại học Giao thông Vận tải');
+ await page.locator('#directions').click();
+ await expect(page.locator('#planner-to')).toHaveValue(/Đại học Giao thông Vận tải/);
+ await page.locator('#planner-from').fill('40 Hai Bà Trưng');
+ const start=page.locator('#planner-from-results button').filter({hasText:'40 Hai Bà Trưng · Tòa nhà Naforimex'});
+ await expect(start).toBeVisible({timeout:20000});await start.click();
+ await expect(page.locator('#planner-from')).toHaveValue(/40 Hai Bà Trưng/);
+ await expect(page.locator('[data-mode=motorcycle]')).toBeEnabled();
+ await page.locator('[data-mode=motorcycle]').click();
+ const req=page.waitForRequest(r=>r.url().endsWith('/api/route'));
+ const res=page.waitForResponse(r=>r.url().endsWith('/api/route'));
+ await page.locator('#planner-calculate').click();
+ const body=(await req).postDataJSON();expect(body.mode).toBe('motorcycle');
+ expect(body.stops).toEqual([{lat:21.024789,lng:105.851647},{lat:21.028853,lng:105.803054}]);
+ const route=await (await res).json();expect(route.code).toBe('Ok');expect(route.mode).toBe('motorcycle');expect(route.steps.length).toBeGreaterThan(2);
+ if(liveMotor){expect(route.geometry.length).toBeGreaterThan(200);expect(route.steps.length).toBe(11);expect(route.distanceMeters).toBeCloseTo(6079.9,1);}
+ await expect(page.locator('#journey-distance-label')).toContainText('xe máy');
+ await expect(page.locator('#route-step-list')).toContainText('Phố Thợ Nhuộm');await waitPaint(page);
+ await shot(page,'motorcycle-route-overview.png');
+ await page.locator('#route-preview').click();
+ await expect(page.locator('#nav-banner')).toBeVisible();
+ await expect(page.locator('#nav-text')).toContainText('Phố Hai Bà Trưng');
+ await page.locator('#step-next').click();await expect(page.locator('#nav-text')).toContainText('Rẽ phải vào Phố Thợ Nhuộm');
+ await expect(page.locator('#nav-banner')).toContainText('KHÔNG GPS TRỰC TIẾP');
+ await waitPaint(page);await shot(page,'motorcycle-next-turn.png');
+ expect(errors).toEqual([]);
+});

@@ -6,6 +6,8 @@ import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {loadAddressIndex,searchAddresses} from './address-index.js';
+import {stepInstruction} from './directions.js';
 import {GAZETTEER_DATE,loadGazetteer,searchGazetteer,searchKey} from './gazetteer.js';
 import {roadGeometry,routeTime,routeCapability,requestRoadRoute} from './road-route.js';
 import {readJourney,addStop,moveStop,journeyKm,journeyLegs,fitJourney,formatKm,MAX_STOPS} from './journey.js';
@@ -24,6 +26,8 @@ Object.assign(TEXT.vi,{styleTab:'Nét vẽ',roadRoute:'Tính tuyến ô tô',roa
 Object.assign(TEXT.en,{styleTab:'Styles',roadRoute:'Calculate car route',roadAir:'Show air distance only',roadEstimate:'Estimated car route · OSRM',roadScope:'Estimated from OSM; stops snap to roads within 100 m. No live traffic; follow local signs and conditions.',roadDisabled:'Car routing needs an operator-configured OSRM server.',roadConsent:'Only Calculate sends stop coordinates to the configured OSRM server.',roadLoading:'Calculating route…',roadNoRoute:'No route near the chosen stops (100 m limit).',roadError:'Route unavailable; air-distance journey remains.',roadTime:'Estimated time',roadPrint:'Estimated car route · OSRM / OSM',roadLegend:'Estimated car route · no live traffic'});
 Object.assign(TEXT.vi,{noResult:'Không thấy địa danh trong chỉ mục Việt Nam hoặc vùng đang xem. Thử tên khác hoặc tọa độ.',searchHint:'Địa danh Việt Nam · quanh bản đồ · tọa độ',gazetteer:'Chỉ mục Việt Nam · OSM',gazetteerDistance:'từ tâm',gazetteerLoading:'Đang tải chỉ mục địa danh Việt Nam…',gazetteerError:'Chỉ mục Việt Nam chưa tải được; vẫn có tìm kiếm trong vùng bản đồ.',gazetteerSource:'Địa danh OSM · bản chụp 2026-12-31',gazetteerScope:'Chỉ mục điểm có tên; không phải danh bạ địa chỉ hoặc dịch vụ đang hoạt động.',gazetteerRetry:'Tải lại chỉ mục'});
 Object.assign(TEXT.en,{noResult:'No match in the Vietnam index or current map view. Try another name or coordinates.',searchHint:'Vietnam places · current view · coordinates',gazetteer:'Vietnam index · OSM',gazetteerDistance:'from center',gazetteerLoading:'Loading Vietnam place index…',gazetteerError:'Vietnam index unavailable; visible map search still works.',gazetteerSource:'OSM place · 2026-12-31 snapshot',gazetteerScope:'Named-node subset, not a complete address or business directory.',gazetteerRetry:'Retry index'});
+Object.assign(TEXT.vi,{directions:'Chỉ đường',from:'Điểm xuất phát',to:'Điểm đến',motorcycle:'Xe máy',car:'Ô tô',findRoute:'Tìm đường',fromPlaceholder:'Nhập địa chỉ xuất phát',toPlaceholder:'Nhập địa chỉ đến',useLocation:'Vị trí của tôi',routeChoice:'Phương tiện',routePreview:'Bắt đầu xem chỉ dẫn',navPreview:'XEM TRƯỚC · KHÔNG GPS TRỰC TIẾP',navExit:'Thoát xem chỉ dẫn',nextManeuver:'Tiếp theo: ',editRoute:'Sửa tuyến',routePreviewNote:'Xem trước từng bước từ tuyến OSM; không theo dõi GPS trực tiếp.',stepPrev:'Trước',stepNext:'Tiếp',stepList:'Các bước chỉ đường',motorEstimate:'Tuyến xe máy tham khảo · OSRM',motorPrint:'Tuyến xe máy tham khảo · OSRM / OSM',motorLegend:'Tuyến xe máy tham khảo · không giao thông trực tiếp',addressIndex:'Địa chỉ Hà Nội · OSM',addressSource:'Địa chỉ OSM · vị trí gần đúng',addressAlias:'Địa chỉ đối chiếu · tâm tòa nhà',addressGate:'Cổng được lập bản đồ OSM',plannerScope:'Chọn địa chỉ hoặc địa danh, rồi chọn phương tiện. Dữ liệu chưa xác minh giao thông trực tiếp.',plannerMissing:'Hãy chọn đủ cả điểm đi và điểm đến',plannerUnavailable:'Chưa cấu hình máy chủ tuyến cho phương tiện này.'});
+Object.assign(TEXT.en,{directions:'Directions',from:'Origin',to:'Destination',motorcycle:'Motorcycle',car:'Car',findRoute:'Find route',fromPlaceholder:'Enter departure address',toPlaceholder:'Enter destination address',useLocation:'My location',routeChoice:'Travel mode',routePreview:'Start directions preview',navPreview:'PREVIEW · NOT LIVE GPS',navExit:'Exit directions preview',nextManeuver:'Next: ',editRoute:'Edit route',routePreviewNote:'Step-by-step OSM route preview; not live GPS tracking.',stepPrev:'Previous',stepNext:'Next',stepList:'Route steps',motorEstimate:'Estimated motorcycle route · OSRM',motorPrint:'Estimated motorcycle route · OSRM / OSM',motorLegend:'Estimated motorcycle route · no live traffic',addressIndex:'Hanoi address index · OSM',addressSource:'OSM address · approximate location',addressAlias:'Corroborated address · building center',addressGate:'Mapped OSM gate',plannerScope:'Choose addresses or places and a mode. No verified live traffic.',plannerMissing:'Choose both origin and destination',plannerUnavailable:'No configured router for this mode.'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -34,9 +38,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
-let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false;
+let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false;
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
+let planner={open:false,collapsed:false,from:null,to:null,mode:'motorcycle',focus:null,results:[]},routeModes=[],stepIndex=-1;
 let journey=readJourney(storage.get('artmapvn.journey',[])),roadEnabled=false,roadCoverage='',roadDate='',road=null,roadController=null,roadMessage='';
 const app=$('app');
 app.innerHTML=`
@@ -48,13 +53,13 @@ app.innerHTML=`
   <section class="map-shell" aria-label="Map workspace">
     <div id="map" tabindex="0" aria-label="Interactive geographic map"></div>
     <div class="map-top"><div class="map-status" id="map-status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text"></span><button id="retry" hidden data-i18n="retry"></button></div><div class="map-badge"><span>●</span> EZU / WASM</div></div>
-    <div class="map-controls">
+    <div id="nav-banner" class="nav-banner" hidden><span id="nav-symbol" class="nav-symbol"></span><div><small data-i18n="navPreview"></small><strong id="nav-text"></strong><span id="nav-distance"></span><span id="nav-next"></span></div><button id="nav-exit" type="button" aria-label="Exit preview">×</button></div><div class="map-controls">
       <button id="fit-vietnam" class="map-control" type="button" aria-label="Vietnam">VN</button>
       <button id="locate" class="map-control" type="button" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
       <button id="toggle-labels" class="map-control label-toggle" type="button" aria-pressed="true" aria-label="Place labels"><span aria-hidden="true">Aa</span></button>
       <div class="zoom-control"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
     </div>
-    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><small id="place-source" hidden></small><div class="place-actions"><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button><button id="add-stop" type="button" class="save-btn journey-add" data-i18n="addStop"></button></div></div>
+    <div class="place-card" id="place-card"><div class="place-kicker"><span class="selection-dot"></span><span data-i18n="selected"></span></div><strong id="place-name"></strong><small id="place-coord"></small><small id="place-source" hidden></small><div class="place-actions"><button id="directions" type="button" class="save-btn direction-primary" data-i18n="directions"></button><button id="save-place" type="button" class="save-btn" data-i18n="favorite"></button><button id="add-stop" type="button" class="save-btn journey-add" data-i18n="addStop"></button></div></div>
     <div class="map-credit"><a id="source-link" target="_blank" rel="noopener noreferrer"></a> · <button id="about" type="button" data-i18n="about"></button></div>
   </section>
   <aside class="studio" aria-label="Art studio">
@@ -67,13 +72,14 @@ app.innerHTML=`
     <section id="explore-panel" class="panel"><h2 data-i18n="destinations"></h2><div id="destinations" class="destinations"></div><div class="panel-note" data-i18n="choose"></div></section>
     <section id="nearby-panel" class="panel" hidden><h2 data-i18n="nearbyTitle"></h2><p class="nearby-scope" data-i18n="nearbyScope"></p><div class="nearby-filters" aria-label="Nearby filter"><button data-filter="all" class="active" data-i18n="all"></button><button data-filter="place" data-i18n="places"></button><button data-filter="poi" data-i18n="poi"></button></div><div id="nearby-points" class="nearby-points" aria-live="polite"></div><p class="panel-note" data-i18n="labelLimit"></p></section>
     <section id="style-panel" class="panel" hidden><h2 data-i18n="style"></h2><div class="style-grid" id="styles"></div><div class="controls-head"><h2 data-i18n="studio"></h2><button id="reset-style" data-i18n="reset"></button></div><div id="style-controls"></div></section>
-    <section id="journey-panel" class="panel" hidden><div class="journey-head"><h2 data-i18n="journeyTitle"></h2><span id="journey-count" class="journey-count"></span></div><p class="nearby-scope" data-i18n="journeyHint"></p><div class="journey-summary"><small id="journey-distance-label" data-i18n="journeyDistance"></small><strong id="journey-total">0 m</strong><p id="journey-scope" data-i18n="journeyScope"></p><small id="road-time" hidden></small></div><ol id="journey-stops" class="journey-stops" aria-live="polite"></ol><div class="journey-actions"><button id="journey-fit" type="button" data-i18n="journeyFit"></button><button id="journey-clear" type="button" data-i18n="journeyClear"></button></div><div class="road-actions"><button id="road-calculate" type="button" data-i18n="roadRoute" disabled></button><button id="road-air" type="button" data-i18n="roadAir" hidden></button><p id="road-status" class="panel-note" role="status"></p></div><p class="panel-note" data-i18n="journeyLocal"></p></section>
+    <section id="journey-panel" class="panel" hidden><div id="planner" class="planner" hidden><h2 data-i18n="directions"></h2><div id="planner-compact" class="planner-compact" hidden><div><b id="planner-compact-from"></b><span>↓</span><b id="planner-compact-to"></b></div><button id="planner-edit" type="button" data-i18n="editRoute"></button></div><div id="planner-editing"><p class="nearby-scope" data-i18n="plannerScope"></p><div class="planner-fields"><label for="planner-from" data-i18n="from"></label><input id="planner-from" type="search" autocomplete="off" data-i18n-placeholder="fromPlaceholder"><div id="planner-from-results" class="planner-results" hidden></div><button id="planner-location" type="button" data-i18n="useLocation"></button><label for="planner-to" data-i18n="to"></label><input id="planner-to" type="search" autocomplete="off" data-i18n-placeholder="toPlaceholder"><div id="planner-to-results" class="planner-results" hidden></div></div><div class="planner-modes" role="group" aria-label="Travel mode"><button data-mode="motorcycle" type="button" data-i18n="motorcycle"></button><button data-mode="car" type="button" data-i18n="car"></button></div><button id="planner-calculate" class="primary" type="button" data-i18n="findRoute"></button><p id="planner-status" class="panel-note" role="status"></p></div></div>
+      <div class="journey-head"><h2 data-i18n="journeyTitle"></h2><span id="journey-count" class="journey-count"></span></div><p class="nearby-scope" data-i18n="journeyHint"></p><div class="journey-summary" id="journey-summary"><small id="journey-distance-label" data-i18n="journeyDistance"></small><strong id="journey-total">0 m</strong><p id="journey-scope" data-i18n="journeyScope"></p><small id="road-time" hidden></small></div><div id="route-instructions" class="route-instructions" hidden><h2 data-i18n="stepList"></h2><button id="route-preview" type="button" data-i18n="routePreview"></button><p class="panel-note" data-i18n="routePreviewNote"></p><div id="route-step-card" class="route-step-card" hidden><div id="route-step-symbol"></div><div><strong id="route-step-text"></strong><small id="route-step-number"></small></div><div class="route-step-controls"><button id="step-prev" type="button" data-i18n="stepPrev"></button><button id="step-next" type="button" data-i18n="stepNext"></button></div></div><ol id="route-step-list"></ol></div><ol id="journey-stops" class="journey-stops" aria-live="polite"></ol><div class="journey-actions"><button id="journey-fit" type="button" data-i18n="journeyFit"></button><button id="journey-clear" type="button" data-i18n="journeyClear"></button></div><div class="road-actions"><button id="road-calculate" type="button" data-i18n="roadRoute" disabled></button><button id="road-air" type="button" data-i18n="roadAir" hidden></button><p id="road-status" class="panel-note" role="status"></p></div><p class="panel-note" data-i18n="journeyLocal"></p></section>
     <section id="saved-panel" class="panel" hidden><h2 data-i18n="savedPlaces"></h2><div id="saved-places"></div></section>
     <footer class="studio-footer"><span class="small-dot"></span><span data-i18n="demo"></span></footer>
   </aside>
 </main>
 <dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label data-i18n="subtitle" for="poster-subtitle"></label><input id="poster-subtitle" maxlength="90"><div class="print-selects"><div><label for="poster-format" data-i18n="format"></label><select id="poster-format"><option value="viewport" data-i18n="viewport"></option><option value="square" data-i18n="square"></option><option value="portrait" data-i18n="portrait"></option><option value="landscape" data-i18n="landscape"></option></select></div><div><label for="poster-paper" data-i18n="paper"></label><select id="poster-paper"><option value="cream" data-i18n="cream"></option><option value="charcoal" data-i18n="charcoal"></option><option value="ivory" data-i18n="ivory"></option></select></div><div><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select></div></div><label id="journey-print-row" class="journey-print" hidden><input type="checkbox" id="journey-print"><span data-i18n="journeyPrint"></span></label><div class="print-preview"><canvas id="poster-preview" aria-label="Layout preview"></canvas><small data-i18n="preview"></small><small id="poster-size" role="status"></small></div><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
-<dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><p data-i18n="gazetteerScope"></p><a href="data/README.md" target="_blank" rel="noopener noreferrer">Vietnam OSM index · 2026-12-31 · ODbL</a><br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
+<dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><p data-i18n="gazetteerScope"></p><a href="data/README.md" target="_blank" rel="noopener noreferrer">Vietnam OSM index · 2026-12-31 · ODbL</a><br><a href="data/HANOI-ADDRESSES.md" target="_blank" rel="noopener noreferrer">Hanoi address index · 2027-01-01 · ODbL</a><br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
 <div id="toast" class="toast" role="status" hidden></div>`;
 const painter=new Painter();
 let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
@@ -109,6 +115,7 @@ function translate(){
  renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();renderJourney();refreshLabels();refreshStatus();
 }
 function named(p){return p[language]||p.vi||p.en}
+function addressSource(p){return t(p.accuracy==='alias-centroid'?'addressAlias':p.accuracy==='gate'?'addressGate':'addressSource');}
 function renderDestinations(){
  const items=PLACES.filter(p=>['hanoi','hoian','hue','hcm','dalat','halong','mucangchai','haiduong'].includes(p.id));
  $('destinations').innerHTML=items.map((p,i)=>`<button class="destination" data-place="${p.id}"><span class="destination-art tone-${i%4}" aria-hidden="true"><svg viewBox="0 0 44 44"><path d="M-4 30 C10 12 26 36 48 7M-3 2C15 20 28-4 44 18M3 38 33 5M8 23 44 31" /><circle cx="25" cy="21" r="4"/></svg></span><span><b>${esc(named(p))}</b><small>${language==='vi'?'Việt Nam':'Vietnam'} · Z${p.zoom}</small></span><span class="arrow">↗</span></button>`).join('');
@@ -129,8 +136,8 @@ function renderControls(){
 function renderSelected(){
  $('place-name').textContent=named(selected);
  $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
- $('place-source').hidden=!['osm','gazetteer'].includes(selected.source);
- $('place-source').textContent=selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
+ $('place-source').hidden=!['osm','gazetteer','address'].includes(selected.source);
+ $('place-source').textContent=selected.source==='address'?addressSource(selected):selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
  const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
  $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
 }
@@ -139,30 +146,36 @@ function renderSaved(){
  if(!favorites.length){root.innerHTML=`<p class="panel-note">${t('noneSaved')}</p>`;return;}
  root.innerHTML=favorites.map((p,i)=>`<div class="saved-row"><button data-favorite="${i}"><b>${esc(named(p))}</b><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></button><button class="remove" data-remove="${i}" aria-label="${esc(t('remove'))} ${esc(named(p))}">×</button></div>`).join('');
 }
+function ensureAddresses(force=false){
+ if(addressIndex||addressPromise||addressFailed||(!force&&searchKey(query).length<2))return;
+ addressPromise=loadAddressIndex(new URL('data/hanoi-addresses.json.gz',document.baseURI)).then(index=>{addressIndex=index;}).catch(()=>{addressFailed=true;}).finally(()=>{addressPromise=null;renderResults();renderPlannerResults();});
+}
 function ensureGazetteer(force=false){
  if(gazetteerIndex||gazetteerPromise||(!force&&gazetteerFailed)||(!force&&searchKey(query).length<2))return;
  gazetteerFailed=false;
  const url=new URL('data/vietnam-gazetteer.json.gz',document.baseURI);
- gazetteerPromise=loadGazetteer(url).then(index=>{gazetteerIndex=index;}).catch(()=>{gazetteerFailed=true;}).finally(()=>{gazetteerPromise=null;renderResults();});
+ gazetteerPromise=loadGazetteer(url).then(index=>{gazetteerIndex=index;}).catch(()=>{gazetteerFailed=true;}).finally(()=>{gazetteerPromise=null;renderResults();renderPlannerResults();});
 }
-function computeSearch(){
- const curated=searchPlaces(query);
+function searchAll(q){
+ const curated=searchPlaces(q);
  if(curated[0]?.id==='coordinates')return curated;
  const duplicate=(p,c)=>searchKey(named(c))===searchKey(named(p))&&Math.abs(c.lat-p.lat)<0.002&&Math.abs(c.lng-p.lng)<0.002;
- const local=localSearch(query,visiblePoints).filter(p=>!curated.some(c=>duplicate(p,c)));
- const national=searchGazetteer(query,gazetteerIndex,map.getCenter()).filter(p=>![...curated,...local].some(c=>duplicate(p,c)));
- return [...curated,...national,...local];
+ const address=searchAddresses(q,addressIndex,map.getCenter());
+ const local=localSearch(q,visiblePoints).filter(p=>!curated.some(c=>duplicate(p,c)));
+ const national=searchGazetteer(q,gazetteerIndex,map.getCenter()).filter(p=>![...curated,...local,...address].some(c=>duplicate(p,c)));
+ return [...address,...curated,...national,...local];
 }
+function computeSearch(){return searchAll(query);}
 function renderResults(){
  const box=$('search-results');box.hidden=!query.trim();
  if(box.hidden){box.replaceChildren();currentSearch=[];return;}
- const curated=searchPlaces(query);if(curated[0]?.id!=='coordinates')ensureGazetteer();
+ const curated=searchPlaces(query);if(curated[0]?.id!=='coordinates'){ensureGazetteer();ensureAddresses();}
  currentSearch=computeSearch();
- const rows=points=>points.map(p=>'<button class="search-result" data-result="'+esc(p.id)+'"><span><b>'+esc(named(p))+'</b><small>'+esc(p.source==='gazetteer'?categoryLabel(p,language)+' · '+formatKm(p.distance,language)+' '+t('gazetteerDistance')+' · OSM':p.source==='osm'?categoryLabel(p,language)+' · OSM':p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))+'</small></span>↗</button>').join('');
- const local=currentSearch.filter(p=>p.source==='osm'),national=currentSearch.filter(p=>p.source==='gazetteer'),curatedResults=currentSearch.filter(p=>!['osm','gazetteer'].includes(p.source));
- const waiting=curated[0]?.id!=='coordinates'?(gazetteerPromise?'<p>'+esc(t('gazetteerLoading'))+'</p>':gazetteerFailed?'<p>'+esc(t('gazetteerError'))+' <button id="gazetteer-retry" type="button">'+esc(t('gazetteerRetry'))+'</button></p>':''):'';
+ const rows=points=>points.map(p=>'<button class="search-result" data-result="'+esc(p.id)+'"><span><b>'+esc(named(p))+'</b><small>'+esc(p.source==='address'?addressSource(p):p.source==='gazetteer'?categoryLabel(p,language)+' · '+formatKm(p.distance,language)+' '+t('gazetteerDistance')+' · OSM':p.source==='osm'?categoryLabel(p,language)+' · OSM':p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))+'</small></span>↗</button>').join('');
+ const local=currentSearch.filter(p=>p.source==='osm'),national=currentSearch.filter(p=>p.source==='gazetteer'),addresses=currentSearch.filter(p=>p.source==='address'),curatedResults=currentSearch.filter(p=>!['osm','gazetteer','address'].includes(p.source));
+ const waiting=curated[0]?.id!=='coordinates'?(gazetteerPromise||addressPromise?'<p>'+esc(t('gazetteerLoading'))+'</p>':gazetteerFailed?'<p>'+esc(t('gazetteerError'))+' <button id="gazetteer-retry" type="button">'+esc(t('gazetteerRetry'))+'</button></p>':''):'';
  if(!currentSearch.length){box.innerHTML=waiting||'<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
- box.innerHTML=(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
+ box.innerHTML=(addresses.length?'<div class="result-heading">'+t('addressIndex')+'</div>'+rows(addresses):'')+(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
 }
 function projectPoint(p){
  const center=map.getCenter(),lng=p.lng+360*Math.round((center.lng-p.lng)/360);
@@ -216,16 +229,16 @@ function switchTab(tab){
 function renderJourney(){
  const root=$('journey-stops');
  $('journey-count').textContent=journey.length+' / '+MAX_STOPS;
- $('journey-distance-label').textContent=road?t('roadEstimate'):t('journeyDistance');
+ $('journey-distance-label').textContent=road?t(road.mode==='motorcycle'?'motorEstimate':'roadEstimate'):t('journeyDistance');
  $('journey-total').textContent=formatKm(road?road.distanceMeters/1000:journeyKm(journey),language);
  $('journey-scope').textContent=road?t('roadScope'):t('journeyScope');
  $('road-time').hidden=!road;$('road-time').textContent=road?t('roadTime')+': '+routeTime(road.durationSeconds,language):'';
- $('road-calculate').disabled=!roadEnabled||journey.length<2||!!roadController;
+ $('road-calculate').disabled=!routeModes.includes('car')||journey.length<2||!!roadController;
  $('road-air').hidden=!road;
  $('road-status').textContent=(roadMessage?t(roadMessage):roadEnabled?t('roadConsent'):t('roadDisabled'))+(roadEnabled&&roadCoverage?' · '+roadCoverage:'')+(roadEnabled&&roadDate?' · '+roadDate:'');
  $('journey-fit').disabled=!journey.length;$('journey-clear').disabled=!journey.length;
  root.innerHTML=journey.length?journey.map((p,i)=>'<li><span class="stop-number">'+(i+1)+'</span><button class="stop-place" data-stop="'+i+'"><b>'+esc(named(p))+'</b><small>'+p.lat.toFixed(4)+', '+p.lng.toFixed(4)+'</small></button><div class="stop-actions"><button data-up="'+i+'" aria-label="'+esc(t('journeyUp')+' '+(i+1))+'" '+(i===0?'disabled':'')+'>↑</button><button data-down="'+i+'" aria-label="'+esc(t('journeyDown')+' '+(i+1))+'" '+(i===journey.length-1?'disabled':'')+'>↓</button><button data-delete="'+i+'" aria-label="'+esc(t('journeyRemove')+' '+(i+1))+'">×</button></div></li>').join(''):'<li class="panel-note">'+esc(t('journeyEmpty'))+'</li>';
- drawJourney();
+ renderPlanner();renderInstructions();drawJourney();
 }
 function drawJourney(){
  journeyLayer.clearLayers();
@@ -241,9 +254,13 @@ function drawJourney(){
   const icon=L.divIcon({className:'journey-marker',html:'<span>'+(i+1)+'</span>',iconSize:[26,26],iconAnchor:[13,13]});
   L.marker([p.lat,lng],{icon,title:named(p),alt:named(p),zIndexOffset:70}).on('click',()=>choosePlace({...p,id:'journey-'+i,zoom:map.getZoom()},false)).addTo(journeyLayer);
  });
+ if(road?.steps?.[stepIndex]){
+  const step=road.steps[stepIndex],lng=step.lng+360*Math.round((center.lng-step.lng)/360);
+  L.circleMarker([step.lat,lng],{radius:12,color:'#fffdf6',weight:3,fillColor:'#087c88',fillOpacity:.9,interactive:false}).addTo(journeyLayer);
+ }
 }
 function updateJourney(next){
- roadController?.abort();roadController=null;road=null;roadMessage='';journey=next;storage.set('artmapvn.journey',journey);renderJourney();refreshLabels();
+ roadController?.abort();roadController=null;road=null;roadMessage='';stepIndex=-1;journey=next;storage.set('artmapvn.journey',journey);renderJourney();refreshLabels();
 }
 $('add-stop').onclick=()=>{const next=addStop(journey,selected);if(next===journey){showToast(t('journeyLimit'));return;}updateJourney(next);switchTab('journey');showToast(t('journeyAdded'));};
 $('journey-stops').onclick=e=>{
@@ -255,18 +272,81 @@ $('journey-stops').onclick=e=>{
 };
 $('journey-fit').onclick=()=>{const pts=road?[...roadGeometry(road.geometry,map.getCenter().lng),...fitJourney(journey,map.getCenter().lng)]:fitJourney(journey,map.getCenter().lng);if(pts.length===1)map.setView(pts[0],Math.max(map.getZoom(),13));else if(pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[45,45],maxZoom:15,animate:false});};
 $('journey-clear').onclick=()=>{if(journey.length&&window.confirm(t('journeyClearConfirm')))updateJourney([]);};
-$('road-calculate').onclick=async()=>{
- if(!roadEnabled||journey.length<2||roadController)return;
- const controller=new AbortController();roadController=controller;road=null;roadMessage='roadLoading';renderJourney();
+function renderPlanner(){
+ $('planner').hidden=!planner.open;$('planner-compact').hidden=!planner.collapsed;$('planner-editing').hidden=planner.collapsed;
+ $('planner-compact-from').textContent=planner.from?named(planner.from):'';$('planner-compact-to').textContent=planner.to?named(planner.to):'';
+ $('place-card').hidden=planner.open&&!!road;
+ document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=!routeModes.includes(b.dataset.mode);b.classList.toggle('active',planner.mode===b.dataset.mode);b.setAttribute('aria-pressed',String(planner.mode===b.dataset.mode));});
+ $('planner-calculate').disabled=!planner.from||!planner.to||!routeModes.includes(planner.mode)||!!roadController;
+ $('planner-status').textContent=roadMessage?t(roadMessage):!routeModes.includes(planner.mode)?t('plannerUnavailable'):'';
+}
+function renderPlannerResults(){
+ for(const field of ['from','to']){
+  const box=$('planner-'+field+'-results');
+  if(!planner.open||planner.focus!==field){box.hidden=true;continue;}
+  const input=$('planner-'+field),q=input.value;
+  if(!q.trim()||planner[field]){box.hidden=true;continue;}
+  const results=searchAll(q).slice(0,8);planner.results=results;
+  box.hidden=false;
+  box.innerHTML=results.length?results.map((p,i)=>'<button type="button" data-planner-result="'+i+'"><b>'+esc(named(p))+'</b><small>'+esc(p.source==='address'?addressSource(p):p.source==='gazetteer'?t('gazetteerSource'):p.country||'OSM')+'</small></button>').join(''):'<p>'+esc(addressPromise||gazetteerPromise?t('gazetteerLoading'):t('noResult'))+'</p>';
+ }
+ renderPlanner();
+}
+$('directions').onclick=()=>{
+ planner={open:true,collapsed:false,from:null,to:{...selected},mode:routeModes.includes('motorcycle')?'motorcycle':routeModes.includes('car')?'car':'motorcycle',focus:'from',results:[]};
+ $('planner-from').value='';$('planner-to').value=named(selected);
+ switchTab('journey');renderPlannerResults();ensureAddresses(true);ensureGazetteer(true);
+ $('planner').scrollIntoView({block:'start',behavior:'instant'});$('planner-from').focus();
+};
+$('planner-edit').onclick=()=>{planner.collapsed=false;renderPlanner();};
+for(const field of ['from','to']){
+ const input=$('planner-'+field),box=$('planner-'+field+'-results');
+ input.addEventListener('input',()=>{planner[field]=null;planner.focus=field;ensureAddresses(true);ensureGazetteer(true);renderPlannerResults();});
+ input.addEventListener('focus',()=>{planner.focus=field;renderPlannerResults();});
+ box.onclick=e=>{const b=e.target.closest('[data-planner-result]');if(!b)return;const p=planner.results[Number(b.dataset.plannerResult)];if(p){planner[field]=p;input.value=named(p);planner.focus=null;renderPlannerResults();}};
+}
+$('planner-location').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));navigator.geolocation.getCurrentPosition(({coords})=>{planner.from={id:'current-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:15};$('planner-from').value=named(planner.from);planner.focus=null;renderPlannerResults();},()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+document.querySelector('.planner-modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&!b.disabled){planner.mode=b.dataset.mode;renderPlanner();}};
+function renderInstructions(){
+ const steps=road?.steps??[];
+ $('nav-banner').hidden=stepIndex<0||stepIndex>=steps.length;$('nav-exit').setAttribute('aria-label',t('navExit'));
+ $('route-instructions').hidden=!steps.length;
+ $('route-step-card').hidden=stepIndex<0||stepIndex>=steps.length;
+ if(!steps.length)return;
+ $('route-step-list').innerHTML=steps.map((s,i)=>{const inst=stepInstruction(s,language);return '<li><button data-step="'+i+'" type="button" class="'+(i===stepIndex?'active':'')+'"><span>'+esc(inst.symbol)+'</span><b>'+esc(inst.text)+'</b><small>'+esc(formatKm(s.distanceMeters/1000,language))+'</small></button></li>';}).join('');
+ if(stepIndex>=0&&stepIndex<steps.length){
+  const s=steps[stepIndex],inst=stepInstruction(s,language);
+  $('route-step-symbol').textContent=inst.symbol;$('route-step-text').textContent=inst.text;
+  $('route-step-number').textContent=(stepIndex+1)+' / '+steps.length+' · '+formatKm(s.distanceMeters/1000,language);
+  $('nav-symbol').textContent=inst.symbol;$('nav-text').textContent=inst.text;$('nav-distance').textContent=formatKm(s.distanceMeters/1000,language)+' · '+(stepIndex+1)+' / '+steps.length;
+  $('nav-next').textContent=steps[stepIndex+1]?t('nextManeuver')+stepInstruction(steps[stepIndex+1],language).text:'';
+  $('step-prev').disabled=stepIndex===0;$('step-next').disabled=stepIndex===steps.length-1;
+ }
+}
+function showStep(i){
+ const s=road?.steps?.[i];if(!s)return;
+ stepIndex=i;renderInstructions();drawJourney();map.setView([s.lat,s.lng],15,{animate:false});
+}
+$('route-preview').onclick=()=>showStep(0);
+$('nav-exit').onclick=()=>{stepIndex=-1;renderInstructions();drawJourney();};
+$('step-prev').onclick=()=>showStep(stepIndex-1);
+$('step-next').onclick=()=>showStep(stepIndex+1);
+$('route-step-list').onclick=e=>{const b=e.target.closest('[data-step]');if(b)showStep(Number(b.dataset.step));};
+async function calculateRoad(mode='car',fit=false){
+ if(!routeModes.includes(mode)||journey.length<2||roadController)return;
+ const controller=new AbortController();roadController=controller;road=null;stepIndex=-1;roadMessage='roadLoading';renderJourney();
  try{
-  const result=await requestRoadRoute(journey,controller.signal);
+  const result=await requestRoadRoute(journey,controller.signal,mode);
   if(roadController!==controller||controller.signal.aborted)return;
   road=result;roadMessage='';
+  if(fit){planner.collapsed=true;if(activeStyle!=='atlas')setArt('atlas');const pts=roadGeometry(road.geometry,map.getCenter().lng);if(pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[35,35],maxZoom:15,animate:false});}
  }catch(e){if(roadController===controller&&!controller.signal.aborted)roadMessage=e.message==='NoRoute'?'roadNoRoute':'roadError';}
- finally{if(roadController===controller){roadController=null;renderJourney();refreshLabels();}}
-};
-$('road-air').onclick=()=>{roadController?.abort();roadController=null;road=null;roadMessage='';renderJourney();refreshLabels();};
-routeCapability().then(info=>{roadEnabled=info.route===true;roadCoverage=typeof info.coverage==='string'?info.coverage.slice(0,100):'';roadDate=typeof info.dataDate==='string'?info.dataDate.slice(0,10):'';renderJourney();});
+ finally{if(roadController===controller){roadController=null;renderJourney();refreshLabels();if(road&&fit)$('planner').scrollIntoView({block:'start',behavior:'instant'});}}
+}
+$('road-calculate').onclick=()=>calculateRoad('car');
+$('planner-calculate').onclick=()=>{if(!planner.from||!planner.to||!routeModes.includes(planner.mode))return;updateJourney([planner.from,planner.to]);calculateRoad(planner.mode,true);};
+$('road-air').onclick=()=>{roadController?.abort();roadController=null;road=null;stepIndex=-1;roadMessage='';renderJourney();refreshLabels();};
+routeCapability().then(info=>{roadEnabled=info.route===true;routeModes=roadEnabled?(Array.isArray(info.routeModes)?info.routeModes.filter(x=>['car','motorcycle'].includes(x)):['car']):[];roadCoverage=typeof info.coverage==='string'?info.coverage.slice(0,100):'';roadDate=typeof info.dataDate==='string'?info.dataDate.slice(0,10):'';renderJourney();});
 function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
 function currentHash(){const c=map.getCenter();return encodeView({lat:c.lat,lng:c.wrap().lng,zoom:map.getZoom(),style:activeStyle,params:styleParams,language,labels:labelsOn},byStyle[activeStyle]);}
 function scheduleLink(){clearTimeout(shareTimer);shareTimer=setTimeout(()=>history.replaceState(null,'','#'+currentHash()),140);}
@@ -297,7 +377,7 @@ window.addEventListener('resize',()=>map.invalidateSize({debounceMoveend:true}))
 function printOptions(){
  const show=$('journey-print').checked&&journey.length>0;
  const center=map.getCenter(),project=([lat,lng])=>{const q=map.latLngToContainerPoint([lat,lng]);return {x:q.x,y:q.y};};
- const journeyPrint=show?{kind:road?'road':'air',legs:(road?[roadGeometry(road.geometry,center.lng)]:journeyLegs(journey,center.lng)).map(leg=>leg.map(project)),stops:journey.map((p,i)=>({...projectPoint(p),number:i+1})),legend:(road?t('roadLegend')+(roadDate?' · '+roadDate:''):t('journeyLegend'))+' · '+formatKm(road?road.distanceMeters/1000:journeyKm(journey),language)+' · '+journey.length+' '+t('journeyStops')}:null;
+ const journeyPrint=show?{kind:road?'road':'air',legs:(road?[roadGeometry(road.geometry,center.lng)]:journeyLegs(journey,center.lng)).map(leg=>leg.map(project)),stops:journey.map((p,i)=>({...projectPoint(p),number:i+1})),legend:(road?t(road.mode==='motorcycle'?'motorLegend':'roadLegend')+(roadDate?' · '+roadDate:''):t('journeyLegend'))+' · '+formatKm(road?road.distanceMeters/1000:journeyKm(journey),language)+' · '+journey.length+' '+t('journeyStops')}:null;
  return {journey:journeyPrint,title:$('poster-title').value,subtitle:$('poster-subtitle').value,format:$('poster-format').value,paper:$('poster-paper').value,labels:visibleLabels.map(l=>({name:l.name,x:l.x,y:l.y})),ratio:Number($('resolution').value)};
 }
 function refreshPrint(){
@@ -309,7 +389,7 @@ function refreshPrint(){
   $('poster-size').textContent=(layout.fullW*opts.ratio)+' × '+(layout.fullH*opts.ratio)+' px';
  }catch{$('poster-preview').hidden=true;$('poster-size').textContent=t('previewUnavailable');}
 }
-$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('journey-print-row').hidden=!journey.length;$('journey-print').checked=journey.length>0;$('journey-print-row').querySelector('span').textContent=road?t('roadPrint'):t('journeyPrint');$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
+$('export').onclick=()=>{refreshFeatures();$('poster-title').value=named(selected);$('poster-subtitle').value='';$('journey-print-row').hidden=!journey.length;$('journey-print').checked=journey.length>0;$('journey-print-row').querySelector('span').textContent=road?t(road.mode==='motorcycle'?'motorPrint':'roadPrint'):t('journeyPrint');$('export-progress').textContent='';$('export-dialog').showModal();refreshPrint();$('poster-title').focus();};
 $('export-form').addEventListener('input',refreshPrint);
 window.addEventListener('resize',()=>setTimeout(refreshPrint,200));
 function closeExport(){exportController?.abort();$('export-dialog').close();}

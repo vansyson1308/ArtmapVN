@@ -165,3 +165,5 @@ Bugs and design questions are both welcome as
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 [MIT license](LICENSE-MIT) at your option.
+
+**ArtmapVN R10:** address-first Hanoi search, optional separate motorcycle router, and manual route maneuver preview. See [run instructions](apps/artmap-web/START-HERE.txt) and [routing limits](apps/artmap-web/ROUTING.md). This is a local preview, not live GPS navigation.

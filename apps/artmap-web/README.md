@@ -64,3 +64,6 @@ E2E default intercepts tile requests with the upstream test fixture: it verifies
 ## Product roadmap
 
 The release candidate includes locally served search, seven renderer styles, print studio, and optional private road routing. Future work: additional authorized tile-source options, performance and broader validated routing coverage. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.
+
+### R10 — address-first directions
+Vietnamese local lookup now includes 26,941 Hanoi addresses and public institutions; select a destination, enter an origin, choose a configured vehicle mode, and calculate a real route. A separate optional motorcycle graph provides ordered OSRM maneuvers in a manual preview. See ROUTING.md, START-HERE.txt, and R10-QC.md. No GPS tracking, automatic rerouting, live traffic, or on-road verification.

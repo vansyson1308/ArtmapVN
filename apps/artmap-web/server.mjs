@@ -60,7 +60,7 @@ export function createServer({gateway=makeGateway(),router=makeRouter(),staticRo
   let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{return respond(res,400,'Invalid URL');}
   if(p==='/api/capabilities'){
    if(req.method!=='GET')return json(res,405,{code:'MethodNotAllowed'});
-   return json(res,200,{route:router.enabled,routeMode:router.enabled?'car':null,coverage:router.enabled?router.coverage||'':'',dataDate:router.enabled?router.dataDate||'':''});
+   return json(res,200,{route:router.enabled,routeMode:router.enabled?(router.modes?.[0]||'car'):null,routeModes:router.enabled?(router.modes||['car']):[],coverage:router.enabled?router.coverage||'':'',dataDate:router.enabled?router.dataDate||'':''});
   }
   if(p==='/api/route'){
    if(req.method!=='POST')return json(res,405,{code:'MethodNotAllowed'});
@@ -74,7 +74,7 @@ export function createServer({gateway=makeGateway(),router=makeRouter(),staticRo
     let n=0;const parts=[];
     for await(const chunk of req){n+=chunk.length;if(n>4096)return json(res,413,{code:'TooLarge'});parts.push(chunk);}
     const input=JSON.parse(Buffer.concat(parts,n).toString('utf8'));
-    const result=await router.route(input?.stops);return json(res,result.status,result.data);
+    const result=await router.route(input?.stops,input?.mode??'car');return json(res,result.status,result.data);
    }catch{return json(res,400,{code:'InvalidStops'});}
   }
   if(req.method!=='GET'&&req.method!=='HEAD')return respond(res,405,'Method not allowed');
