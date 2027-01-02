@@ -56,3 +56,12 @@ gói Việt Nam đất liền và vùng lân cận tùy chọn (~889 MiB) có đ
 Khi có dữ liệu địa phương, bản đồ và tranh không cần Internet. Tuyến xe máy vẫn cần
 router OSRM Hà Nội riêng (xem hướng dẫn trước); máy chủ đó chạy trên máy của anh.
 Không đảm bảo bản đồ phía ngoài khung dữ liệu đã cài. Xem OFFLINE-DATA.md.
+
+R13 — BẢN TẢI VỀ TÍCH HỢP (HÀ NỘI)
+Nếu ZIP có START-ARTMAPVN.cmd và START-ARTMAPVN.sh, đó là gói app + bản đồ + router.
+Windows x64: giải nén rồi bấm START-ARTMAPVN.cmd. Linux x64: sh START-ARTMAPVN.sh.
+Lần đầu tải hai runtime chính thức, kiểm tra SHA-256; những lần sau chạy từ cache,
+bản đồ và định tuyến đã lưu không cần mạng. Không cần cài Node hoặc npm riêng.
+Giữ cửa sổ chạy; Ctrl+C dừng hai tiến trình của app. Nếu máy thiếu Visual C++
+Redistributable hoặc thư viện OSRM hệ thống, xem RELEASE-START.md.
+Đây là bản desktop/browser cục bộ, không phải APK/ứng dụng iOS, định tuyến trung tâm Hà Nội.

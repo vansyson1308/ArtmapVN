@@ -5,3 +5,4 @@ playwright-report/
 .cache/
 runtime/
 data/*.pmtiles
+runtime-cache/

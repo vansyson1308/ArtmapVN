@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a small portable production ZIP, including all runtime sibling files."""
 import argparse, hashlib, json, zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 APP=Path(__file__).resolve().parents[1]
 REPO=APP.parents[1]
 def main():
@@ -10,6 +10,7 @@ def main():
     cli.add_argument("--commit",required=True)
     cli.add_argument("--tree",required=True)
     cli.add_argument("--map-archive",type=Path,help="Optional small regional .pmtiles archive to bundle; larger archives are separate")
+    cli.add_argument("--router-dir",type=Path,help="Verified extracted Hanoi motorcycle addon with SHA256SUMS")
     args=cli.parse_args()
     if args.output.exists():cli.error("Use a fresh destination")
     if not (APP/"dist/index.html").is_file():cli.error("Run npm run build first")
@@ -24,6 +25,30 @@ def main():
     if args.map_archive:
         if args.map_archive.suffix!=".pmtiles" or not args.map_archive.is_file() or args.map_archive.stat().st_size>64*1024*1024:cli.error("Use a valid regional .pmtiles archive under 64 MiB")
         paths["data/"+args.map_archive.name]=args.map_archive
+    if args.router_dir:
+        if not args.map_archive:cli.error("The integrated launcher requires the regional map archive")
+        root=args.router_dir.resolve()
+        sums=root/"SHA256SUMS"
+        if not sums.is_file():cli.error("Router data manifest missing")
+        verified=set()
+        for line in sums.read_text().splitlines():
+            if not line.strip():continue
+            digest,name=line.split("  ",1)
+            rel=PurePosixPath(name)
+            if rel.is_absolute() or ".." in rel.parts or chr(92) in name:cli.error("Bad router manifest path")
+            file=root.joinpath(*rel.parts)
+            if not file.is_file() or not file.resolve().is_relative_to(root) or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:cli.error("Router checksum mismatch: "+name)
+            paths["router/"+name]=file;verified.add(name)
+        required={"data/hanoi-motorcycle.osm.pbf","data/hanoi-motorcycle.osrm.mldgr","data/hanoi-motorcycle.osrm.geometry","data/hanoi-motorcycle.osrm.cell_metrics"}
+        if not required<=verified:cli.error("Router data manifest missing required files")
+        if hashlib.sha256((root/"data/hanoi-motorcycle.osm.pbf").read_bytes()).hexdigest()!="60adf0ea4d7117d555f575382eae0f825a381d00daade7b20e91470940b91fd2":cli.error("Router source PBF mismatches the pinned reference")
+        for name in ["LICENSE-ODbL-1.0.txt","OSRM-LICENSE.txt","README.md","motorcycle-artmapvn.lua"]:
+            file=root/name
+            if not file.is_file() or not file.resolve().is_relative_to(root):cli.error("Missing routing provenance: "+name)
+            paths["router/"+name]=file
+        if (root/"motorcycle-artmapvn.lua").read_bytes()!=(APP/"tools/motorcycle-artmapvn.lua").read_bytes():cli.error("Router profile mismatches source")
+        paths["router/SHA256SUMS"]=sums
+        for name in ["START-ARTMAPVN.sh","START-ARTMAPVN.cmd","launch.mjs","RELEASE-START.md"]:paths[name]=APP/name
     for file in APP.glob("R*-QC.md"):paths["QC/"+file.name]=file
     for name in ["LICENSE-APACHE","LICENSE-MIT"]:paths["licenses/"+name]=REPO/name
     paths["licenses/Leaflet-LICENSE.txt"]=APP/"node_modules/leaflet/LICENSE"
@@ -36,7 +61,7 @@ def main():
     paths["tools/motorcycle-artmapvn.lua"]=APP/"tools/motorcycle-artmapvn.lua"
     missing=[n for n,p in paths.items() if not p.is_file()]
     if missing:cli.error("Missing: "+", ".join(missing))
-    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else []}
+    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else [],"bundledRouterData":bool(args.router_dir),"integratedLauncher":bool(args.router_dir),"firstRunOfficialRuntimeDownload":bool(args.router_dir)}
     files={n:p.read_bytes() for n,p in paths.items()}
     files["BUILD.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
     files["SHA256SUMS"]="".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items())).encode()

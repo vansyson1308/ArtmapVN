@@ -73,3 +73,6 @@ On a phone-width screen, successful route calculation opens a map-first view wit
 
 ### R12 — local maps, independent of preview tile hosting
 The production launcher automatically opens installed PMTiles archives in `data/`, with no public tile API request or fallback. Installation guidance and provenance: [OFFLINE-DATA.md](OFFLINE-DATA.md). The small Hanoi map and optional broader high-detail Vietnam mainland-region map are intentionally separate distribution assets (large datasets not committed to source). The default empty installation shows a clear missing-map notice. Development-only preview requires an explicit `ARTMAP_PREVIEW_TILES=1`.
+
+### R13 — integrated download
+The full Hanoi candidate combines compiled app, regional maps and a verified motorcycle data pack into a single archive. Start with START-ARTMAPVN.cmd (Windows x64) or sh START-ARTMAPVN.sh (Linux x64), see [RELEASE-START.md](RELEASE-START.md). First run fetches and verifies pinned official runtimes, subsequent use is local. The launch supervisor owns only its two child processes and performs startup self-checks. The release-candidate workflow builds pinned real data, verifies the package and exercises Linux/Windows smoke and real browser UI before public distribution.

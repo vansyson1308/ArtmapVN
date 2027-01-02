@@ -1,0 +1,110 @@
+name: ArtmapVN release candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: ['tam/artmap-r2']
+    paths:
+      - 'apps/artmap-web/START-ARTMAPVN.*'
+      - 'apps/artmap-web/launch.mjs'
+      - 'apps/artmap-web/tools/package-preview.py'
+      - 'apps/artmap-web/tools/prepare-hanoi-release-data.sh'
+      - '.github/workflows/artmap-release-candidate.yml'
+  pull_request:
+    paths:
+      - 'apps/artmap-web/START-ARTMAPVN.*'
+      - 'apps/artmap-web/launch.mjs'
+      - 'apps/artmap-web/tools/package-preview.py'
+      - 'apps/artmap-web/tools/prepare-hanoi-release-data.sh'
+      - '.github/workflows/artmap-release-candidate.yml'
+permissions:
+  contents: read
+concurrency:
+  group: artmap-release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prepare-and-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install OSRM shared dependencies
+        run: sudo apt-get update && sudo apt-get install -y libtbb12 libtbbmalloc2 libbz2-1.0
+      - name: Build verified real-data release candidate
+        working-directory: apps/artmap-web
+        run: |
+          npm ci
+          npm test
+          npm run build
+          bash tools/prepare-hanoi-release-data.sh "$RUNNER_TEMP/artmap-data"
+          python tools/package-preview.py "$RUNNER_TEMP/ArtmapVN-Hanoi-RC.zip" --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})" --map-archive "$RUNNER_TEMP/artmap-data/hanoi-20270101.pmtiles" --router-dir "$RUNNER_TEMP/artmap-data/router"
+      - name: Smoke fresh unpack on Linux x64
+        run: |
+          mkdir "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
+          unzip -q "$RUNNER_TEMP/ArtmapVN-Hanoi-RC.zip" -d "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
+          cd "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN"
+          sha256sum -c SHA256SUMS
+          sh START-ARTMAPVN.sh --smoke
+          sh START-ARTMAPVN.sh --smoke
+      - name: Verify actual browser against unpacked offline candidate
+        working-directory: apps/artmap-web
+        run: |
+          npx playwright install --with-deps chromium
+          node tools/smoke-release-browser.mjs "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$RUNNER_TEMP/artmap-browser-proof"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtmapVN-Hanoi-RC
+          path: ${{ runner.temp }}/ArtmapVN-Hanoi-RC.zip
+          if-no-files-found: error
+  windows:
+    needs: prepare-and-linux
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Hanoi-RC
+          path: candidate
+      - name: Verify fresh unpack on Windows x64
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath candidate/ArtmapVN-Hanoi-RC.zip -DestinationPath 'ArtmapVN unpack - thử nghiệm'
+          Set-Location 'ArtmapVN unpack - thử nghiệm/ArtmapVN'
+          Get-Content SHA256SUMS | ForEach-Object {
+            $parts = $_ -split '  ', 2
+            if ($parts.Length -ne 2) { throw 'Invalid package manifest' }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $parts[1]).Hash.ToLowerInvariant()
+            if ($actual -ne $parts[0]) { throw "Checksum mismatch: $($parts[1])" }
+          }
+      - name: Bootstrap and run real offline-route smoke twice
+        shell: cmd
+        working-directory: ArtmapVN unpack - thử nghiệm/ArtmapVN
+        run: |
+          call START-ARTMAPVN.cmd --smoke
+          if errorlevel 1 exit /b 1
+          call START-ARTMAPVN.cmd --smoke
+          if errorlevel 1 exit /b 1
+      - name: Verify actual browser against unpacked offline candidate
+        shell: pwsh
+        working-directory: apps/artmap-web
+        run: |
+          npm ci
+          npx playwright install chromium
+          node tools/smoke-release-browser.mjs "$env:GITHUB_WORKSPACE/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$env:RUNNER_TEMP/artmap-browser-proof"
