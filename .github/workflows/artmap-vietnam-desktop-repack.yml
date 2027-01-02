@@ -1,0 +1,223 @@
+name: ArtmapVN Vietnam desktop final candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: ['tam/artmap-desktop-national']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: artmap-vietnam-desktop-final-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  ARTMAP_NATIVE_SEED_RUN: '53327383092'
+jobs:
+  national-addresses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate pinned explicitly tagged national address index
+        run: |
+          curl -fL --retry 3 --retry-all-errors --max-time 600 https://download.geofabrik.de/asia/vietnam/vietnam-270101.osm.pbf -o "$RUNNER_TEMP/vietnam-270101.osm.pbf"
+          echo "bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617  $RUNNER_TEMP/vietnam-270101.osm.pbf" | sha256sum -c -
+          python -m pip install osmium==4.2.0
+          python apps/artmap-android/tools/build-vietnam-address-db.py "$RUNNER_TEMP/vietnam-270101.osm.pbf" "$RUNNER_TEMP/vietnam-addresses.sqlite"
+          python apps/artmap-android/tools/export-vietnam-addresses.py "$RUNNER_TEMP/vietnam-addresses.sqlite" apps/artmap-web/public/data/hanoi-addresses.json.gz "$RUNNER_TEMP/vietnam-addresses.json.gz"
+          python -c "import gzip,hashlib,sys; assert hashlib.sha256(gzip.open(sys.argv[1],'rb').read()).hexdigest()=='78a4358c257b4fc050bc27910ee36c9858bc406005a7075bdc1f02879d83c0a3'" "$RUNNER_TEMP/vietnam-addresses.json.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtmapVN-National-Address-Index
+          path: ${{ runner.temp }}/vietnam-addresses.json.gz
+          retention-days: 3
+          if-no-files-found: error
+  linux:
+    needs: national-addresses
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: apps/artmap-web
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Runtime prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libtbb12 libtbbmalloc2 libbz2-1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-National-Address-Index
+          path: ${{ runner.temp }}/address-seed
+      - name: Build web assets and unit tests
+        run: |
+          python -c "import gzip,hashlib,sys; assert hashlib.sha256(gzip.open(sys.argv[1],'rb').read()).hexdigest()=='78a4358c257b4fc050bc27910ee36c9858bc406005a7075bdc1f02879d83c0a3'" "$RUNNER_TEMP/address-seed/vietnam-addresses.json.gz"
+          cp "$RUNNER_TEMP/address-seed/vietnam-addresses.json.gz" public/data/
+          npm ci && npm test && npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Vietnam-Linux-Build
+          run-id: ${{ env.ARTMAP_NATIVE_SEED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-seed
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Vietnam-Shared-Data
+          run-id: ${{ env.ARTMAP_NATIVE_SEED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/artmap-national
+      - name: Verify prior native Linux graph provenance
+        run: |
+          python tools/recover-national-router.py "$RUNNER_TEMP/native-seed/ArtmapVN-Vietnam-Linux-RC.zip" "$RUNNER_TEMP/artmap-national/router" --platform linux-x64 --source-pbf "$RUNNER_TEMP/artmap-national/vietnam-270101.osm.pbf"
+      - name: Stream package and validate member hashes
+        run: |
+          python tools/package-national.py "$RUNNER_TEMP/ArtmapVN-Vietnam-Linux-Final.zip" --router-platform linux-x64 --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})" --map-archive "$RUNNER_TEMP/artmap-national/vietnam-mainland-20270101.pmtiles" --router-dir "$RUNNER_TEMP/artmap-national/router"
+      - name: Verify complete fresh installation
+        run: |
+          # The data pack is separately distributed; emulate the user's two-file install.
+          mkdir "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
+          unzip -q "$RUNNER_TEMP/ArtmapVN-Vietnam-Linux-Final.zip" -d "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
+          cd "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN"
+          sha256sum -c SHA256SUMS
+          ln "$RUNNER_TEMP/artmap-national/vietnam-mainland-20270101.pmtiles" data/vietnam-mainland-20270101.pmtiles
+          sh START-ARTMAPVN.sh --smoke
+          sh START-ARTMAPVN.sh --smoke
+      - name: Representative coverage and actual browser
+        run: |
+          node tools/smoke-vietnam-coverage.mjs "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$RUNNER_TEMP/vietnam-coverage-linux.json"
+          npx playwright install --with-deps chromium
+          node tools/smoke-vietnam-browser.mjs "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$RUNNER_TEMP/vietnam-browser-linux" "$RUNNER_TEMP/vietnam-coverage-linux.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArtmapVN-Vietnam-Linux-Final-QA
+          path: |
+            ${{ runner.temp }}/vietnam-coverage-linux.json
+            ${{ runner.temp }}/vietnam-browser-linux/
+          retention-days: 3
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArtmapVN-Vietnam-Linux-Final
+          path: ${{ runner.temp }}/ArtmapVN-Vietnam-Linux-Final.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: warn
+  windows:
+    needs: national-addresses
+    runs-on: windows-latest
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: apps/artmap-web
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-National-Address-Index
+          path: ${{ runner.temp }}/address-seed
+      - name: Build web assets and unit tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $address="$env:RUNNER_TEMP/address-seed/vietnam-addresses.json.gz"
+          python -c "import gzip,hashlib,sys; assert hashlib.sha256(gzip.open(sys.argv[1],'rb').read()).hexdigest()=='78a4358c257b4fc050bc27910ee36c9858bc406005a7075bdc1f02879d83c0a3'" $address
+          if ($LASTEXITCODE -ne 0) { throw 'Address index mismatch' }
+          Copy-Item -LiteralPath $address -Destination public/data/
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'npm test failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'npm build failed' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Vietnam-Windows-Build
+          run-id: ${{ env.ARTMAP_NATIVE_SEED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-seed
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Vietnam-Shared-Data
+          run-id: ${{ env.ARTMAP_NATIVE_SEED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/artmap-national-data
+      - name: Verify prior native Windows graph provenance and repackage exact final source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data=Join-Path $env:RUNNER_TEMP 'artmap-national-data'
+          $native=Join-Path $env:RUNNER_TEMP 'artmap-national-native'
+          python tools/recover-national-router.py "$env:RUNNER_TEMP/native-seed/ArtmapVN-Vietnam-Windows-RC.zip" "$native/router" --platform windows-x64 --source-pbf "$data/vietnam-270101.osm.pbf"
+          if ($LASTEXITCODE -ne 0) { throw 'Graph recovery failed' }
+          $headSha = (git rev-parse HEAD).Trim()
+          $treeSha = (git rev-parse 'HEAD^{tree}').Trim()
+          python tools/package-national.py "$env:RUNNER_TEMP/ArtmapVN-Vietnam-Windows-Final.zip" --router-platform windows-x64 --commit $headSha --tree $treeSha --map-archive "$data/vietnam-mainland-20270101.pmtiles" --router-dir "$native/router"
+          if ($LASTEXITCODE -ne 0) { throw 'Package build failed' }
+          Remove-Item -LiteralPath $native -Recurse -Force
+      - name: Verify complete fresh installation
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install=Join-Path $env:RUNNER_TEMP 'ArtmapVN unpack - thử nghiệm'
+          # Python ZIP extraction supports large files/ZIP64.
+          python -m zipfile -e "$env:RUNNER_TEMP/ArtmapVN-Vietnam-Windows-Final.zip" "$install"
+          if ($LASTEXITCODE -ne 0) { throw 'Extract failed' }
+          Set-Location "$install/ArtmapVN"
+          Get-Content SHA256SUMS | ForEach-Object {
+            $parts = $_ -split '  ', 2
+            if ($parts.Length -ne 2) { throw 'Invalid package manifest' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $parts[1]).Hash.ToLowerInvariant() -ne $parts[0]) { throw "Checksum mismatch: $($parts[1])" }
+          }
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/artmap-national-data/vietnam-mainland-20270101.pmtiles" -Destination 'data/vietnam-mainland-20270101.pmtiles'
+          $temp = Join-Path $env:RUNNER_TEMP 'artmap-osrm-sessions'
+          New-Item -ItemType Directory -Path $temp -ErrorAction Stop | Out-Null
+          "ARTMAP_OSRM_TEMP=$temp" >> $env:GITHUB_ENV
+      - name: Two real offline route smokes on Windows
+        run: |
+          Set-Location "$env:RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN"
+          cmd.exe /d /c "START-ARTMAPVN.cmd --smoke"
+          if ($LASTEXITCODE -ne 0) { throw 'First launch failed' }
+          cmd.exe /d /c "START-ARTMAPVN.cmd --smoke"
+          if ($LASTEXITCODE -ne 0) { throw 'Second launch failed' }
+      - name: Representative coverage and actual browser on Windows
+        run: |
+          node tools/smoke-vietnam-coverage.mjs "$env:RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$env:RUNNER_TEMP/vietnam-coverage-windows.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Coverage test failed' }
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium install failed' }
+          node tools/smoke-vietnam-browser.mjs "$env:RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$env:RUNNER_TEMP/vietnam-browser-windows" "$env:RUNNER_TEMP/vietnam-coverage-windows.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Browser acceptance failed' }
+          if ((Get-ChildItem -LiteralPath $env:ARTMAP_OSRM_TEMP -Force | Measure-Object).Count -ne 0) { throw 'Temporary OSRM stage was not removed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArtmapVN-Vietnam-Windows-Final-QA
+          path: |
+            ${{ runner.temp }}/vietnam-coverage-windows.json
+            ${{ runner.temp }}/vietnam-browser-windows/
+          retention-days: 3
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArtmapVN-Vietnam-Windows-Final
+          path: ${{ runner.temp }}/ArtmapVN-Vietnam-Windows-Final.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: warn

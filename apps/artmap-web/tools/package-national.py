@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build stream-verified desktop package for the separate national map/source assets."""
-import argparse, hashlib, json, re, shutil, zipfile
+import argparse, gzip, hashlib, json, re, shutil, zipfile
 from pathlib import Path
 APP=Path(__file__).resolve().parents[1]
 REPO=APP.parents[1]
@@ -28,9 +28,12 @@ def main():
     if sha(root/"data/vietnam-motorcycle.osm.pbf")!=PBF_SHA:cli.error("Unexpected regional source PBF.")
     graph_names=set()
     paths={file.relative_to(APP).as_posix():file for file in (APP/"dist").rglob("*") if file.is_file()}
-    for name in ["server.mjs","routing.mjs","launch.mjs","osrm-stage.mjs","START-ARTMAPVN.cmd","START-ARTMAPVN.sh","ROUTING.md","OFFLINE-DATA.md","README.md"]:
+    for name in ["server.mjs","routing.mjs","launch.mjs","osrm-stage.mjs","START-ARTMAPVN.cmd","START-ARTMAPVN.sh"]:
         paths[name]=APP/name
     paths["START-HERE.txt"]=APP/"tools/NATIONAL-START.md"
+    paths["README.md"]=APP/"tools/NATIONAL-START.md"
+    paths["ROUTING.md"]=APP/"tools/NATIONAL-ROUTING.md"
+    paths["OFFLINE-DATA.md"]=APP/"tools/NATIONAL-OFFLINE-DATA.md"
     paths["RELEASE-START.md"]=APP/"tools/NATIONAL-RELEASE-START.md"
     paths["offline-tiles.mjs"]=APP/"runtime/offline-tiles.mjs"
     for line in (root/"SHA256SUMS").read_text().splitlines():
@@ -53,7 +56,12 @@ def main():
     paths["licenses/Brush-CREDITS.md"]=REPO/"crates/ezu/examples/styles/brushes/CREDITS.md"
     for name in ["LICENSE-MIT","LICENSE-APACHE"]:paths["licenses/Ezu-"+name]=APP/"node_modules/@reearth/ezu"/name
     for name in ["extract-vietnam-gazetteer.py","extract-hanoi-addresses.py","motorcycle-artmapvn.lua"]:paths["tools/"+name]=APP/"tools"/name
-    manifest={"product":"ArtmapVN","edition":"vietnam-mainland","sourceCommit":a.commit,"sourceTree":a.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":True,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"requiredMap":{"name":MAP_NAME,"sha256":MAP_SHA,"bytes":MAP_BYTES},"bundledMapArchives":[],"bundledRouterData":True,"routerBuildPlatform":a.router_platform,"routerGraph":"vietnam-motorcycle.osrm","routeCoverage":"Vietnam regional extract (road network)","routeDataDate":"2027-01-01","integratedLauncher":True,"firstRunOfficialRuntimeDownload":True,"routeSource":{"asset":"vietnam-270101.osm.pbf","sha256":PBF_SHA}}
+    address_file=APP/"dist/data/vietnam-addresses.json.gz"
+    with gzip.open(address_file,"rb") as stream:
+        address_sha=hashlib.file_digest(stream,"sha256").hexdigest()
+    if address_sha!="78a4358c257b4fc050bc27910ee36c9858bc406005a7075bdc1f02879d83c0a3":cli.error("Wrong national address index")
+    for name in ["build-vietnam-address-db.py","export-vietnam-addresses.py"]:paths["tools/"+name]=REPO/"apps/artmap-android/tools"/name
+    manifest={"product":"ArtmapVN","edition":"vietnam-mainland","sourceCommit":a.commit,"sourceTree":a.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":True,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"requiredMap":{"name":MAP_NAME,"sha256":MAP_SHA,"bytes":MAP_BYTES},"bundledMapArchives":[],"bundledRouterData":True,"addressIndex":{"dataDate":"2027-01-01","rows":76997,"decodedSha256":address_sha},"routerBuildPlatform":a.router_platform,"routerGraph":"vietnam-motorcycle.osrm","routeCoverage":"Vietnam regional extract (road network)","routeDataDate":"2027-01-01","integratedLauncher":True,"firstRunOfficialRuntimeDownload":True,"routeSource":{"asset":"vietnam-270101.osm.pbf","sha256":PBF_SHA}}
     metadata={"BUILD.json":(json.dumps(manifest,indent=2)+"\n").encode(),"data/PLACE-MAP-HERE.txt":(f"Place the verified {MAP_NAME} asset in this directory.\nSHA256: {MAP_SHA}\n").encode()}
     checks={n:sha(p) for n,p in paths.items()}
     checks.update({n:hashlib.sha256(v).hexdigest() for n,v in metadata.items()})

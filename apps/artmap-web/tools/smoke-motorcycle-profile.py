@@ -11,7 +11,7 @@ def main():
         d=pathlib.Path(scratch);osm=ET.Element("osm",version="0.6",generator="artmap synthetic test")
         nodes={1:(21.00,105.80),2:(21.00,105.81),3:(21.01,105.80),4:(21.01,105.81)}
         # Separate isolated restricted-way network to confirm NoSegment.
-        nodes.update({5:(21.10,105.90),6:(21.10,105.91)})
+        nodes.update({5:(21.10,105.90),6:(21.10,105.91),7:(21.20,105.80),8:(21.20,105.81),9:(21.21,105.81),10:(21.20,105.82),11:(21.21,105.82)})
         for no,(lat,lng) in nodes.items():ET.SubElement(osm,"node",id=str(no),lat=str(lat),lon=str(lng),version="1")
         def add(i,ids,**tags):
             way=ET.SubElement(osm,"way",id=str(i),version="1")
@@ -25,6 +25,14 @@ def main():
         add(15,[1,2],highway="residential",motor_vehicle="private",name="Forbidden private")
         add(16,[1,2],highway="residential",oneway="yes",name="Allowed one-way forward")
         add(17,[5,6],highway="motorway",name="Forbidden isolated motorway")
+        add(20,[7,8],highway="residential",name="Approach")
+        add(21,[8,9],highway="residential",name="Prohibited left")
+        add(22,[8,10,11,9],highway="residential",name="Permitted turn detour")
+        rel=ET.SubElement(osm,"relation",id="100",version="1")
+        for typ,ref,role in (("way",20,"from"),("node",8,"via"),("way",21,"to")):
+            ET.SubElement(rel,"member",type=typ,ref=str(ref),role=role)
+        for key,value in (("type","restriction"),("restriction:motorcycle","no_left_turn")):
+            ET.SubElement(rel,"tag",k=key,v=value)
         ET.ElementTree(osm).write(d/"fixture.osm",encoding="utf-8",xml_declaration=True)
         run("osrm-extract","--threads","2","-p",str(profile),"fixture.osm",cwd=d)
         run("osrm-partition","--threads","2","fixture.osrm",cwd=d)
@@ -54,7 +62,10 @@ def main():
             assert "Allowed detour" in road_names(reverse),reverse
             assert not any("Forbidden" in n for r in (direct,reverse) for n in road_names(r))
             assert route(5,6)["code"]=="NoSegment"
-            print("ARTMAPVN_MOTORCYCLE_ACCESS_OK",json.dumps({"forwardMeters":direct["routes"][0]["distance"],"reverseMeters":reverse["routes"][0]["distance"],"excluded":"motorway,motorroad,motorcycle=no,motor_vehicle=private,conditional","oneway":"forward allowed, reverse detour"}))
+            turn=route(7,9)
+            assert turn["code"]=="Ok" and turn["routes"][0]["distance"]>3500 and "Permitted turn detour" in road_names(turn),turn
+            assert "Prohibited left" not in road_names(turn),turn
+            print("ARTMAPVN_MOTORCYCLE_ACCESS_OK",json.dumps({"motorcycleTurnRestrictionMeters":turn["routes"][0]["distance"],"forwardMeters":direct["routes"][0]["distance"],"reverseMeters":reverse["routes"][0]["distance"],"excluded":"motorway,motorroad,motorcycle=no,motor_vehicle=private,conditional","oneway":"forward allowed, reverse detour"}))
         finally:
             proc.terminate()
             try:proc.wait(timeout=10)

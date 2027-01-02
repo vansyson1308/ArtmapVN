@@ -52,10 +52,22 @@ try{
  const danang=page.locator('[data-result="vn:369487028"]');
  // The curated destination can deduplicate the OSM node in the search UI.
  const city=page.locator('[data-result="danang"]');
- await page.waitForFunction(()=>!!document.querySelector('[data-result="vn:369487028"], [data-result="danang"]'),{},{timeout:30000});
- if(await danang.count())await danang.click();else await city.click();
+ const province=page.locator('[data-result="province:369487028"]');
+ await page.waitForFunction(()=>!!document.querySelector('[data-result="province:369487028"], [data-result="vn:369487028"], [data-result="danang"]'),{},{timeout:30000});
+ if(await province.count())await province.click();else if(await danang.count())await danang.click();else await city.click();
  await painted();assert.match(await page.locator('#place-name').innerText(),/Đà Nẵng/);
  if(out)await page.screenshot({path:path.join(out,'release-danang.png')});
+ const manifest=JSON.parse(await fs.readFile(path.join(cwd,'BUILD.json'),'utf8'));
+ if(manifest.addressIndex){
+  await page.locator('#search').fill('493 Đường 29 Tháng 3, Cẩm Lệ, Phường Hòa Xuân, Đà Nẵng');
+  await page.locator('[data-result="addr:node:10009461846"]').click();
+  await painted();assert.match(await page.locator('#place-name').innerText(),/493 Đường 29 Tháng 3/);
+  if(out)await page.screenshot({path:path.join(out,'release-danang-address.png')});
+  await page.locator('#search').fill('Khánh Hòa');
+  await page.locator('[data-result="province:13955251794"]').click();
+  await painted();assert.match(await page.locator('#place-name').innerText(),/Khánh Hòa/);
+  assert.match(await page.locator('#place-source').innerText(),/Nha Trang/);
+ }
  // Reuse the exact two OSM sample coordinates already independently accepted through the gateway.
  await page.locator('#search').fill(sample.destination.lat+','+sample.destination.lng);
  await page.locator('[data-result="coordinates"]').click();await painted();
