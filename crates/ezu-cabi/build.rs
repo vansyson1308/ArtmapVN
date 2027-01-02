@@ -22,7 +22,8 @@
 //! with "unknown op" and nothing naming the cause. Two things prevent that, and
 //! both are meant to be there:
 //!
-//!   - `_initialize` (see `src/lib.rs`), the standard reactor entry point,
+//!   - `_initialize`, the standard reactor entry point: linked from the WASI
+//!     CRT on newer toolchains, provided by this crate on older toolchains,
 //!     which a WASI host calls on instantiation;
 //!   - the host calling `__wasm_call_ctors` directly when it is exported, which
 //!     is what `go/ezu.go` does. Repeating the constructors is safe: for
@@ -37,9 +38,55 @@
 //! and cannot be forgotten or overridden. `rustc-cdylib-link-arg` applies only
 //! to the cdylib, leaving the rlib and the native tests alone.
 
+use std::{env, fs, path::PathBuf, process::Command};
+
+/// Rust 1.89 does not link the WASI reactor CRT into a cdylib; newer Rust
+/// does. Probe the actual compiler/target/flags instead of guessing a
+/// release boundary. A tiny cdylib has the same startup linkage shape.
+fn reactor_crt_is_linked() -> bool {
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let source = out_dir.join("ezu_reactor_probe.rs");
+    fs::write(
+        &source,
+        r#"#[unsafe(no_mangle)] pub extern "C" fn ezu_reactor_probe() -> u32 { 0 }"#,
+    )
+    .expect("write WASI reactor probe");
+    let rustc = env::var_os("RUSTC").expect("RUSTC");
+    let target = env::var_os("TARGET").expect("TARGET");
+    let mut command = Command::new(rustc);
+    command
+        .args([
+            "--crate-type",
+            "cdylib",
+            "--crate-name",
+            "ezu_reactor_probe",
+            "--target",
+        ])
+        .arg(target)
+        .args(["--print", "link-args", "-o"])
+        .arg(out_dir.join("ezu_reactor_probe.wasm"))
+        .arg(source);
+    if let Ok(flags) = env::var("CARGO_ENCODED_RUSTFLAGS") {
+        command.args(flags.split('\x1f').filter(|flag| !flag.is_empty()));
+    }
+    let output = command.output().expect("run WASI reactor probe");
+    assert!(
+        output.status.success(),
+        "WASI reactor probe failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).contains("crt1-reactor.o")
+        || String::from_utf8_lossy(&output.stderr).contains("crt1-reactor.o")
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("wasi") {
+    println!("cargo:rustc-check-cfg=cfg(ezu_wasi_crt_initialize)");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("wasi") {
+        if reactor_crt_is_linked() {
+            println!("cargo:rustc-cfg=ezu_wasi_crt_initialize");
+            println!("cargo:rustc-cdylib-link-arg=--export=_initialize");
+        }
         println!("cargo:rustc-cdylib-link-arg=--export=__wasm_call_ctors");
     }
 }

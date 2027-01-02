@@ -100,7 +100,11 @@ pub fn sample_field(
             weight += w;
         }
     }
-    (weight > 0.0).then(|| sum / weight)
+    if weight > 0.0 {
+        Some(sum / weight)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

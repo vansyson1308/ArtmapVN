@@ -34,19 +34,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Create complete local preview ZIP
+        run: python tools/package-preview.py ArtmapVN-local-preview.zip --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})"
       - uses: actions/upload-artifact@v4
         with:
           name: ArtmapVN-local-preview
-          path: |
-            apps/artmap-web/dist
-            apps/artmap-web/server.mjs
-            apps/artmap-web/routing.mjs
-            apps/artmap-web/ROUTING.md
-            apps/artmap-web/tools/extract-hanoi-roads.py
-            apps/artmap-web/README.md
-            apps/artmap-web/start-artmap.cmd
-            apps/artmap-web/start-artmap.sh
-            apps/artmap-web/start-artmap-hanoi.cmd
-            apps/artmap-web/start-artmap-hanoi.sh
-            LICENSE-APACHE
-            LICENSE-MIT
+          path: apps/artmap-web/ArtmapVN-local-preview.zip
+          if-no-files-found: error
