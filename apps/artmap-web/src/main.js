@@ -1,3 +1,4 @@
+import {isAndroid,saveNativePng} from './android-route.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './app.css';
@@ -35,6 +36,10 @@ Object.assign(TEXT.vi,{mobileRoute:'TUYẾN ĐƯỜNG',mobilePreview:'Xem chỉ 
 Object.assign(TEXT.en,{mobileRoute:'ROUTE',mobilePreview:'View directions',mobileSteps:'Steps',mobileOverview:'Overview',mobileClose:'Exit',mobileFrom:'From: ',mobileStep:'Step ',mobileMode:'Estimated route',mobileNavigation:'DIRECTIONS PREVIEW',mobileDisclaimer:'OSM estimate · no live traffic',mobilePreviewShort:'Preview · not live GPS'});
 Object.assign(TEXT.vi,{offlineMode:'Bản đồ cục bộ · không cần máy chủ tile',offlineScope:'Dữ liệu đã tải · khu vực ngoài gói có thể không hiển thị',noTiles:'Chưa cài dữ liệu bản đồ. Giải nén gói dữ liệu vào thư mục data.',offlineAbout:'Bản đồ cục bộ từ Protomaps Basemap, OpenStreetMap (ODbL) và Natural Earth. Bản đồ hiển thị theo vùng dữ liệu đã cài, không gửi yêu cầu tile ra Internet.'});
 Object.assign(TEXT.en,{offlineMode:'Local map files · no tile server needed',offlineScope:'Installed data · outside coverage may not display',noTiles:'No map data installed. Extract the map package into the data directory.',offlineAbout:'Local maps from Protomaps Basemap, OpenStreetMap (ODbL), and Natural Earth. Coverage depends on installed archives; no external tile requests.'});
+if(isAndroid()){
+ Object.assign(TEXT.vi,{motorEstimate:'Tuyến xe máy tham khảo · Valhalla',motorPrint:'Tuyến xe máy tham khảo · Valhalla / OSM',roadEstimate:'Tuyến ô tô tham khảo · Valhalla',roadPrint:'Tuyến ô tô tham khảo · Valhalla / OSM',roadConsent:'Tính tuyến trên thiết bị, không gửi tọa độ ra Internet.',plannerUnavailable:'Chưa có gói định tuyến trên điện thoại.',roadDisabled:'Chưa có gói định tuyến.',localOnly:'Dữ liệu và vị trí ở trên thiết bị.'});
+ Object.assign(TEXT.en,{motorEstimate:'Estimated motorcycle route · Valhalla',motorPrint:'Estimated motorcycle route · Valhalla / OSM',roadEstimate:'Estimated car route · Valhalla',roadPrint:'Estimated car route · Valhalla / OSM',roadConsent:'Routes calculated locally; coordinates never uploaded.',plannerUnavailable:'No local routing pack installed.',roadDisabled:'No routing pack installed.',localOnly:'Map data and location stay on this device.'});
+}
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -492,7 +497,7 @@ $('retry').onclick=()=>layer.setArt(activeStyle,styleParams,language);
 $('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();scheduleLink();};
 $('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-nearby]');if(b){const p=nearbyResults.find(p=>p.id===b.dataset.nearby);if(p)choosePlace(p,false);}});
 document.querySelector('.nearby-filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){nearbyFilter=b.dataset.filter;renderNearby();}});
-$('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
+$('share').onclick=async()=>{const link=isAndroid()?('https://www.openstreetmap.org/?mlat='+map.getCenter().lat.toFixed(5)+'&mlon='+map.getCenter().lng.toFixed(5)+'#map='+map.getZoom()+'/'+map.getCenter().lat.toFixed(5)+'/'+map.getCenter().lng.toFixed(5)):shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
 map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'Selected spot',lat:latlng.lat,lng:latlng.wrap().lng,zoom:map.getZoom()},false));
 map.on('moveend',()=>{drawJourney();scheduleLink();scheduleFeatures();});
 map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
@@ -526,9 +531,9 @@ $('export-form').addEventListener('submit',async e=>{
  try{
  const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},...printOptions(),language,signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
  if(controller.signal.aborted)return;
- const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
- $('export-progress').textContent=`${t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
- showToast(t('exportDone'));
+ const filename='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';if(isAndroid())await saveNativePng(result.blob,filename);else{const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+ $('export-progress').textContent=`${isAndroid()?(language==='vi'?'Chọn nơi lưu tranh':'Choose a save location'):t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
+ if(!isAndroid())showToast(t('exportDone'));
  }catch(e){if(!controller.signal.aborted)$('export-progress').textContent=t('exportFail')+': '+e.message;}
  finally{exportController=null;fields.forEach(el=>el.disabled=false);refreshPrint();}
 });
