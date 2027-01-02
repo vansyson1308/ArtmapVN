@@ -48,7 +48,7 @@ def main():
             paths["router/"+name]=file
         if (root/"motorcycle-artmapvn.lua").read_bytes()!=(APP/"tools/motorcycle-artmapvn.lua").read_bytes():cli.error("Router profile mismatches source")
         paths["router/SHA256SUMS"]=sums
-        for name in ["START-ARTMAPVN.sh","START-ARTMAPVN.cmd","launch.mjs","RELEASE-START.md"]:paths[name]=APP/name
+        for name in ["START-ARTMAPVN.sh","START-ARTMAPVN.cmd","launch.mjs","osrm-stage.mjs","RELEASE-START.md"]:paths[name]=APP/name
     for file in APP.glob("R*-QC.md"):paths["QC/"+file.name]=file
     for name in ["LICENSE-APACHE","LICENSE-MIT"]:paths["licenses/"+name]=REPO/name
     paths["licenses/Leaflet-LICENSE.txt"]=APP/"node_modules/leaflet/LICENSE"

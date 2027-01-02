@@ -18,6 +18,7 @@ on:
       - '.github/workflows/artmap-release-candidate.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: artmap-release-candidate-${{ github.ref }}
   cancel-in-progress: false
@@ -39,13 +40,28 @@ jobs:
           python-version: '3.12'
       - name: Install OSRM shared dependencies
         run: sudo apt-get update && sudo apt-get install -y libtbb12 libtbbmalloc2 libbz2-1.0
+      - name: Recover pinned Hanoi source extract from prior successful Linux build
+        id: source-seed
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ArtmapVN-Hanoi-RC
+          run-id: 53255640587
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/artmap-seed
       - name: Build verified real-data release candidate
         working-directory: apps/artmap-web
         run: |
           npm ci
           npm test
           npm run build
-          bash tools/prepare-hanoi-release-data.sh "$RUNNER_TEMP/artmap-data"
+          seed="$RUNNER_TEMP/artmap-seed/hanoi-motorcycle.osm.pbf"
+          if [ -f "$RUNNER_TEMP/artmap-seed/ArtmapVN-Hanoi-RC.zip" ]; then
+            unzip -p "$RUNNER_TEMP/artmap-seed/ArtmapVN-Hanoi-RC.zip" ArtmapVN/router/data/hanoi-motorcycle.osm.pbf > "$seed"
+            bash tools/prepare-hanoi-release-data.sh "$RUNNER_TEMP/artmap-data" "$seed"
+          else
+            bash tools/prepare-hanoi-release-data.sh "$RUNNER_TEMP/artmap-data"
+          fi
           python tools/package-preview.py "$RUNNER_TEMP/ArtmapVN-Hanoi-RC.zip" --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})" --map-archive "$RUNNER_TEMP/artmap-data/hanoi-20270101.pmtiles" --router-dir "$RUNNER_TEMP/artmap-data/router"
       - name: Smoke fresh unpack on Linux x64
         run: |
@@ -93,6 +109,12 @@ jobs:
             $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $parts[1]).Hash.ToLowerInvariant()
             if ($actual -ne $parts[0]) { throw "Checksum mismatch: $($parts[1])" }
           }
+      - name: Reserve a private runner temp folder for Unicode OSRM staging
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'artmap-osrm-sessions'
+          New-Item -ItemType Directory -Path $temp -ErrorAction Stop | Out-Null
+          "ARTMAP_OSRM_TEMP=$temp" >> $env:GITHUB_ENV
       - name: Bootstrap and run real offline-route smoke twice
         shell: cmd
         working-directory: ArtmapVN unpack - thử nghiệm/ArtmapVN
@@ -108,3 +130,7 @@ jobs:
           npm ci
           npx playwright install chromium
           node tools/smoke-release-browser.mjs "$env:GITHUB_WORKSPACE/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$env:RUNNER_TEMP/artmap-browser-proof"
+      - name: Confirm owned temporary routing sessions were removed
+        shell: pwsh
+        run: |
+          if ((Get-ChildItem -LiteralPath $env:ARTMAP_OSRM_TEMP -Force | Measure-Object).Count -ne 0) { throw 'Temporary OSRM session was not cleaned up' }

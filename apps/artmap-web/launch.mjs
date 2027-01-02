@@ -4,7 +4,8 @@
  */
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {access,readdir} from 'node:fs/promises';
+import {access,readdir,rm} from 'node:fs/promises';
+import {prepareRouterStage,requiresRouterStage} from './osrm-stage.mjs';
 import net from 'node:net';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
@@ -15,7 +16,7 @@ const win=process.platform==='win32';
 const router=path.join(root,'runtime-cache','osrm','binding_napi_v8',win?'osrm-routed.exe':'osrm-routed');
 const graph=path.join('router','data','hanoi-motorcycle.osrm');
 const stops=[{lat:21.024789,lng:105.851647},{lat:21.028853,lng:105.803054}];
-const children=[];let stopping=false;
+const children=[];let stopping=false,stagePromise=null,stagedRouter=null,routerState=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(preferred){
  const server=net.createServer();
@@ -23,8 +24,9 @@ async function freePort(preferred){
  catch(e){if(e.code!=='EADDRINUSE')throw e;return freePort(0);}
  const port=server.address().port;await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));return port;
 }
-function start(exe,argv,env){
- const child=spawn(exe,argv,{cwd:root,env,stdio:'inherit',windowsHide:true});
+function start(exe,argv,env,cwd=root){
+ if(stopping)throw Error('Launch interrupted');
+ const child=spawn(exe,argv,{cwd,env,stdio:'inherit',windowsHide:true});
  const state={child,error:null,exit:null};
  child.on('error',e=>{state.error=e;});
  child.on('exit',(code,signal)=>{state.exit={code,signal};});
@@ -49,6 +51,12 @@ async function cleanup(){
  for(const {child,exit,error} of children)if(!exit&&!error)child.kill();
  await sleep(350);
  for(const {child,exit,error} of children)if(!exit&&!error)child.kill('SIGKILL');
+ if(stagePromise)await stagePromise.catch(()=>{});
+ if(stagedRouter){
+  for(let i=0;i<30&&routerState&&!routerState.exit&&!routerState.error;i++)await sleep(100);
+  if(!routerState||routerState.exit||routerState.error)try{await rm(stagedRouter.dir,{recursive:true,force:true,maxRetries:3,retryDelay:150});}catch{console.error('Could not remove this session’s temporary OSRM folder: '+stagedRouter.dir);}
+  else console.error('Router exit not confirmed; retained temporary OSRM folder: '+stagedRouter.dir);
+ }
 }
 async function shutdown(code){await cleanup();process.exitCode=code;}
 for(const [event,code] of [['SIGINT',0],['SIGTERM',0]])process.once(event,()=>{void shutdown(code);});
@@ -60,7 +68,15 @@ async function main(){
  await access(router);await access(path.join(root,graph+'.mldgr'));await access(path.join(root,'dist','index.html'));
  if(!(await readdir(path.join(root,'data'))).some(n=>n.endsWith('.pmtiles')))throw Error('No local PMTiles map. Extract the complete ArtmapVN release.');
  const routerPort=await freePort(5001),port=await freePort(4173);
- const routerState=start(router,['--verbosity','WARNING','--ip','127.0.0.1','--port',String(routerPort),'--algorithm','mld','--threads','2','--max-viaroute-size','16',graph],process.env);
+ if(stopping)return;
+ if(requiresRouterStage(root,win)){
+  console.log('Preparing verified OSRM graph in an ASCII-only session folder.');
+  stagePromise=prepareRouterStage({root,router,graph}).then(stage=>{stagedRouter=stage;return stage;});
+  await stagePromise;
+  if(stopping)return;
+ }
+ const routingRuntime=stagedRouter||{exe:router,cwd:root,graph};
+ routerState=start(routingRuntime.exe,['--verbosity','WARNING','--ip','127.0.0.1','--port',String(routerPort),'--algorithm','mld','--threads','2','--max-viaroute-size','16',routingRuntime.graph],process.env,routingRuntime.cwd);
  const probe='/route/v1/driving/105.851647,21.024789;105.803054,21.028853?overview=false&steps=false';
  await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>5900&&r.routes[0].distance<6300;});
  const env={...process.env,HOST:'127.0.0.1',PORT:String(port),ARTMAP_MOTORCYCLE_ROUTE_BASE:'http://127.0.0.1:'+routerPort,ARTMAP_ROUTE_COVERAGE:'Hanoi central region',ARTMAP_ROUTE_DATA_DATE:'2026-12-31',ARTMAP_PREVIEW_TILES:'0'};
