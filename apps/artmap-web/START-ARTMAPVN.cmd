@@ -33,12 +33,17 @@ if exist "%ARTMAP_ARCHIVE%" goto verify
 echo Downloading verified official runtime %ARTMAP_ARCHIVE%
 curl.exe --fail --location --retry 2 --max-time 240 --output "%ARTMAP_ARCHIVE%.part" "%ARTMAP_DOWNLOAD%"
 if errorlevel 1 exit /b 1
-powershell.exe -NoProfile -Command "$h=(Get-FileHash -Algorithm SHA256 -LiteralPath ($env:ARTMAP_ARCHIVE+'.part')).Hash.ToLowerInvariant(); if($h -ne $env:ARTMAP_SHA){exit 1}"
+call :verify_hash "%ARTMAP_ARCHIVE%.part"
 if errorlevel 1 exit /b 1
 move /y "%ARTMAP_ARCHIVE%.part" "%ARTMAP_ARCHIVE%" >nul
 if errorlevel 1 exit /b 1
 :verify
-powershell.exe -NoProfile -Command "$h=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:ARTMAP_ARCHIVE).Hash.ToLowerInvariant(); if($h -ne $env:ARTMAP_SHA){Write-Error 'Runtime checksum mismatch';exit 1}"
+call :verify_hash "%ARTMAP_ARCHIVE%"
+exit /b %ERRORLEVEL%
+:verify_hash
+rem Use the built-in .NET SHA256 provider, no PowerShell module autoload dependency.
+set "ARTMAP_CHECK=%~1"
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $f=[IO.File]::OpenRead($env:ARTMAP_CHECK); $sha=[Security.Cryptography.SHA256]::Create(); try { $h=[BitConverter]::ToString($sha.ComputeHash($f)).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose(); $f.Dispose() }; if($h -ne $env:ARTMAP_SHA){Write-Error 'Runtime checksum mismatch';exit 1}"
 exit /b %ERRORLEVEL%
 :missing
 echo This portable launcher requires standard Windows 10/11 curl.exe, tar.exe and PowerShell.
