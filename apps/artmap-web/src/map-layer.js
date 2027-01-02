@@ -34,7 +34,7 @@ export class ArtLayer extends L.GridLayer {
     this.pending.add(tile);this.stats.requested++;this.emitState();
     this.painter.request(job,tile.cancel.signal).then(result=>{
       if(version!==this.generation||tile.cancel.signal.aborted)return;
-      putPixels(tile,result);tile.dataset.status='ready';
+      putPixels(tile,result);tile.dataset.status='ready';tile.dataset.empty=String(!!result.empty);
       this.stats.ready++;this.stats.ms+=result.renderMs;
       if(result.empty)this.stats.empty++;
       this.featureTiles.set(tile,{z:coords.z,points:result.features??[],error:!!result.featureError});
@@ -42,7 +42,7 @@ export class ArtLayer extends L.GridLayer {
       done(null,tile);
     }).catch(error=>{
       if(version!==this.generation||tile.cancel.signal.aborted)return;
-      tile.dataset.status='error';this.stats.failed++;
+      tile.dataset.status='error';tile.dataset.error=String(error?.message??error).slice(0,160);this.stats.failed++;
       ctx.fillStyle='#e7dfca';ctx.fillRect(0,0,256,256);
       ctx.strokeStyle='#c5b89c';ctx.lineWidth=1;
       for(let i=-256;i<512;i+=24){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i+256,256);ctx.stroke();}

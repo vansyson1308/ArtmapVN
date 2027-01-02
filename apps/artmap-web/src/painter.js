@@ -3,11 +3,22 @@ export class Painter {
   constructor({concurrency=3,limit=100}={}) {
     this.worker=new Worker(new URL('./paint.worker.js',import.meta.url),{type:'module'});
     this.queue=[];this.active=new Map();this.seq=0;this.cache=new Map();this.limit=limit;this.concurrency=concurrency;
-    this.worker.onmessage=({data})=>{
+    this.worker.onmessage=async({data})=>{
+      if(data?.kind==='android-asset-request'){
+        try{
+          const url=new URL(data.url);if(location.hostname!=='appassets.androidplatform.net'||url.origin!==location.origin)throw Error('Local asset origin denied');
+          const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(20000)});
+          if(response.status===404){this.worker.postMessage({kind:'android-asset-response',request:data.request,bytes:null});return;}
+          if(!response.ok||Number(response.headers.get('content-length')||0)>16*1024*1024)throw Error('Local asset HTTP '+response.status);
+          const bytes=await response.arrayBuffer();if(bytes.byteLength>16*1024*1024)throw Error('Local asset too large');
+          this.worker.postMessage({kind:'android-asset-response',request:data.request,bytes},[bytes]);
+        }catch(e){this.worker.postMessage({kind:'android-asset-response',request:data.request,error:String(e?.message??e)});}
+        return;
+      }
       const item=this.active.get(data.id);
       if(!item)return;
       this.active.delete(data.id);
-      if(data.error)item.reject(new Error(data.error));
+      if(data.error){console.warn('Map paint:',data.error);item.reject(new Error(data.error));}
       else {
         this.cache.set(item.key,data);
         while(this.cache.size>this.limit)this.cache.delete(this.cache.keys().next().value);
@@ -16,6 +27,7 @@ export class Painter {
       this.drain();
     };
     this.worker.onerror=(e)=>{
+      console.error('Map worker:',e.message||'worker stopped');
       this.active.forEach(item=>item.reject(new Error(e.message||'Paint worker stopped')));
       this.active.clear();
       this.queue.splice(0).forEach(item=>item.reject(new Error('Paint worker stopped')));

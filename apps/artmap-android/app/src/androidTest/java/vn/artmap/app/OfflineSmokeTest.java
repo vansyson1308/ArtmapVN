@@ -18,12 +18,13 @@ public class OfflineSmokeTest {
     private void until(ActivityScenario<MainActivity> activity,String js,long timeout)throws Exception{
         long end=SystemClock.elapsedRealtime()+timeout;
         do {if("true".equals(eval(activity,js)))return;SystemClock.sleep(400);}while(SystemClock.elapsedRealtime()<end);
-        fail("Condition failed: "+js);
+        String debug=eval(activity,"JSON.stringify({status:document.querySelector('#status-text')?.textContent,canvas:[...document.querySelectorAll('canvas')].slice(0,6).map(c=>[c.dataset.status,c.dataset.error,c.dataset.empty]),page:location.href,width:innerWidth,height:innerHeight})");
+        fail("Condition failed: "+js+" DOM: "+debug);
     }
     @Test public void actualOfflineHanoiSearchAndRoute()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             until(activity,"!!document.querySelector('#search') && isSecureContext && !!window.ArtmapAndroid",30000);
-            until(activity,"!!document.querySelector('canvas[data-status=ready]')",120000);
+            until(activity,"!!document.querySelector('canvas[data-status=ready][data-empty=false]')",120000);
             eval(activity,"(()=>{let e=document.querySelector('#search');e.value='Đại học giao thông vận tải';e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
             until(activity,"!!document.querySelector('[data-result=\"addr:node:7715460674:alias\"]')",30000);
             eval(activity,"document.querySelector('[data-result=\"addr:node:7715460674:alias\"]').click();document.querySelector('#directions').click();true");

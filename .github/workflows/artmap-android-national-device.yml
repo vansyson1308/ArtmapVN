@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['tam/artmap-android']
-    paths: ['.github/workflows/artmap-android-national-device.yml']
+    paths: ['.github/workflows/artmap-android-national-device.yml', 'apps/artmap-android/app/src/**', 'apps/artmap-web/src/android-*.js']
 permissions:
   contents: read
   actions: read
@@ -118,6 +118,7 @@ jobs:
             apps/artmap-android/app/build/reports/androidTests/
             apps/artmap-android/app/build/outputs/androidTest-results/
             apps/artmap-android/android-logcat.txt
+            apps/artmap-android/device-failure.png
             apps/artmap-android/national-instrumentation.txt
       - uses: actions/upload-artifact@v4
         if: success()

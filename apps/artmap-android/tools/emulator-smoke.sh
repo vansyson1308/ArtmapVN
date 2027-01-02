@@ -3,9 +3,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root/apps/artmap-android"
 adb shell cmd location set-location-enabled true
+adb emu geo fix 105.854041 21.028333 | tee gps-injection.txt
+grep -F OK gps-injection.txt
 (while true; do adb emu geo fix 105.854041 21.028333 >/dev/null 2>&1 || true; sleep 3; done) &
 gps_pid=$!
-trap 'kill "$gps_pid" 2>/dev/null || true; adb logcat -d > android-logcat.txt || true' EXIT
+trap 'kill "$gps_pid" 2>/dev/null || true; adb logcat -d > android-logcat.txt || true; adb exec-out screencap -p > device-failure.png || true' EXIT
 ./gradlew --no-daemon :app:connectedDebugAndroidTest
 if [[ "${1:-}" == national ]]; then
   adb install -r app/build/outputs/apk/debug/app-debug.apk

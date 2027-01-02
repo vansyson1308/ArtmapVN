@@ -386,6 +386,19 @@ test('motorcycle directions from verified address alias to mapped university gat
  await page.locator('#mobile-edit').click();
  await expect(page.locator('.studio')).toBeVisible();
  await expect(page.locator('#planner-editing')).toBeVisible();
+ // Regression: after completing a route, switching styles and exporting,
+ // a second map selection must expose directions and discard stale route/GPS on explicit request.
+ await page.locator('[data-tab="style"]').click();await page.locator('[data-style="lacquer"]').click();await waitPaint(page);
+ await page.locator('#export').click();
+ const secondPoster=page.waitForEvent('download',{timeout:90000});await page.locator('#download').click();await secondPoster;
+ await page.locator('#close-export').click();
+ await page.locator('#search').fill('21.033,105.852');
+ await page.locator('[data-result="coordinates"]').click();await expect(page.locator('#directions')).toBeVisible();
+ await page.locator('#directions').click();
+ await expect(page.locator('#planner-from')).toHaveValue('');
+ await expect(page.locator('#planner-to')).toHaveValue('Tọa độ đã chọn');
+ await expect(page.locator('#route-instructions')).toBeHidden();
+ await expect(page.locator('#journey-distance-label')).not.toContainText('xe máy');
  expect(errors).toEqual([]);
 });
 
