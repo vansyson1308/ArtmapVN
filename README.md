@@ -2,9 +2,9 @@
 
 **Bản đồ nghệ thuật tương tác · Artistic map studio**
 
-ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass, Vietnam-inspired lacquer and ink wash, and a labeled atlas; customize palette parameters, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally, share validated artistic settings and export a map artwork as PNG.
+ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass, Vietnam-inspired lacquer and ink wash, and a labeled atlas; customize palette parameters, search 26,594 named OSM points in a Vietnam snapshot, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally, share validated artistic settings and export a map artwork as PNG.
 
-**Run the application:** Node.js 24+, then:
+**Run the application:** Node.js 24.5+, then:
 
 ```sh
 cd apps/artmap-web
@@ -13,7 +13,7 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:4173. See [ArtmapVN application guide](apps/artmap-web/README.md) for architecture, data attribution, usage, tests and limitations. The preview uses a limited, configurable upstream tile source; it is not a live routing or business directory service.
+Open http://127.0.0.1:4173. See [ArtmapVN application guide](apps/artmap-web/README.md) for architecture, data attribution, usage, tests and limitations. The preview uses a limited, configurable upstream tile source; it is not a live traffic/business directory service; optional private OSRM estimates require a configured graph.
 
 ---
 

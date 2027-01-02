@@ -68,7 +68,7 @@ export function distanceKm(a,b){
 export function nearby(points,center,filter='all',limit=20){
  return uniquePoints(points).filter(p=>filter==='all'||p.layer===filter).map(p=>({...p,distance:distanceKm(center,p)})).sort((a,b)=>a.distance-b.distance||a.minZoom-b.minZoom).slice(0,limit);
 }
-export const KIND_LABELS={
+export const KIND_LABELS={town:['Thị trấn / thị xã','Town'],village:['Làng / xã','Village'],hamlet:['Xóm','Hamlet'],suburb:['Khu đô thị','Suburb'],quarter:['Khu dân cư','Quarter'],municipality:['Đơn vị đô thị','Municipality'],station:['Ga','Station'],halt:['Điểm dừng tàu','Rail halt'],bus_station:['Bến xe','Bus station'],ferry_terminal:['Bến phà','Ferry terminal'],aerodrome:['Sân bay','Aerodrome'],viewpoint:['Điểm ngắm cảnh','Viewpoint'],monument:['Tượng đài','Monument'],memorial:['Đài tưởng niệm','Memorial'],
  locality:['Địa phương','Locality'],city:['Thành phố','City'],macrohood:['Khu vực','District'],neighbourhood:['Khu phố','Neighborhood'],region:['Vùng','Region'],country:['Quốc gia','Country'],historic:['Di tích / địa danh lịch sử','Historic feature'],retail:['Bán lẻ','Retail'],museum:['Bảo tàng','Museum'],park:['Công viên','Park'],attraction:['Điểm tham quan','Attraction'],place_of_worship:['Nơi thờ tự','Place of worship'],restaurant:['Nhà hàng','Restaurant'],cafe:['Quán cà phê','Café'],hotel:['Khách sạn','Hotel'],school:['Trường học','School'],university:['Đại học','University'],hospital:['Bệnh viện','Hospital'],administrative:['Địa danh hành chính','Administrative feature'],landmark:['Địa danh','Landmark'],poi:['Điểm quan tâm','Point of interest'],place:['Địa danh','Place']
 };
 export function categoryLabel(p,language){

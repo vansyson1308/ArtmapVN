@@ -1,0 +1,29 @@
+ARTMAPVN — THẾ GIỚI QUA NÉT VẼ
+BẢN WEB LOCAL • Tiếng Việt / English
+
+1. Giải nén toàn bộ ZIP vào một thư mục riêng.
+2. Cài Node.js 24.5 trở lên (khuyến nghị 24 LTS mới nhất từ https://nodejs.org/).
+3. Windows: mở start-artmap.cmd. Linux/macOS: mở terminal trong thư mục rồi chạy sh start-artmap.sh.
+4. Mở http://127.0.0.1:4173 nếu trình duyệt chưa tự mở. Giữ cửa sổ terminal đang chạy.
+Không cần npm install, không cần API key, không cần tài khoản.
+
+THỬ NGAY
+• Khám phá Hà Nội, Hội An, Huế; tìm "con son kiep bac" hoặc "dien bien phu".
+• Nét vẽ: chọn Sơn mài, Mực tàu, Màu nước, Nét chì, In riso, Kính màu hoặc Atlas.
+• Điều chỉnh màu/vân giấy. Nút Aa bật/tắt nhãn ở bản đồ nghệ thuật.
+• Chạm địa danh, lưu điểm; thêm các điểm vào Hành trình và xem khoảng cách đường chim bay.
+• Xuất tranh: đặt tên + dòng phụ, chọn khung vuông/dọc/ngang, giấy kem/than/trắng, 1×/2×.
+
+DỮ LIỆU & GIỚI HẠN
+Bản đồ vẽ từ dữ liệu địa lý OSM/Protomaps thật. Bản đồ nền cần Internet và nguồn tile được phép;
+chỉ mục tìm kiếm 26.594 nút OSM vùng Việt Nam (snapshot 31/12/2026) lưu cục bộ.
+Nguồn mặc định là preview, không dành cho tải hàng loạt/công suất thương mại.
+Không có giao thông trực tiếp, chỉ đường từng bước, Street View hoặc xác minh giờ mở cửa.
+Hành trình mặc định chỉ đo đường chim bay. Tuyến ô tô thật cần router OSRM riêng đã cấu hình.
+Gói Hanoi-Router tùy chọn có dữ liệu trung tâm Hà Nội, không phải toàn Việt Nam.
+Xem ROUTING.md và README.md. Windows/macOS chưa chạy thực tế trong VM Linux;
+web đã kiểm tra ở Chromium desktop và viewport mobile, không phải thiết bị thật.
+
+Nếu không mở được: kiểm tra node --version, mở terminal từ thư mục đã giải nén và chạy
+node --use-env-proxy server.mjs
+Nếu bản đồ không tải, bấm Thử lại, kiểm tra mạng/nhà cung cấp. Tác phẩm không giả lập địa lý.

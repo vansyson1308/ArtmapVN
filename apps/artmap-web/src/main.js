@@ -6,6 +6,7 @@ import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
 import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {GAZETTEER_DATE,loadGazetteer,searchGazetteer,searchKey} from './gazetteer.js';
 import {roadGeometry,routeTime,routeCapability,requestRoadRoute} from './road-route.js';
 import {readJourney,addStop,moveStop,journeyKm,journeyLegs,fitJourney,formatKm,MAX_STOPS} from './journey.js';
 import {makePoster,previewPoster} from './poster.js';
@@ -21,6 +22,8 @@ Object.assign(TEXT.vi,{journey:'Hành trình',addStop:'Thêm điểm',journeyTit
 Object.assign(TEXT.en,{journey:'Journey',addStop:'Add stop',journeyTitle:'Your journey',journeyHint:'Choose a place or tap the map, then add a stop.',journeyScope:'Great-circle connections, not walking or driving directions.',journeyEmpty:'No stops yet.',journeyFit:'Fit journey',journeyClear:'Clear journey',journeyClearConfirm:'Remove all journey stops?',journeyLimit:'Up to 16 stops; consecutive duplicates are not added.',journeyAdded:'Stop added',journeyDistance:'Total air distance',journeyUp:'Move up',journeyDown:'Move down',journeyRemove:'Remove stop',journeyPrint:'Print journey (air distance)',journeyLocal:'Stored on this device. Share view does not send journey stops.',journeyLegend:'Air distance · not directions',journeyStops:'stops'});
 Object.assign(TEXT.vi,{styleTab:'Nét vẽ',roadRoute:'Tính tuyến ô tô',roadAir:'Chỉ hiện đường chim bay',roadEstimate:'Tuyến ô tô tham khảo · OSRM',roadScope:'Ước tính từ OSM; ghép điểm vào đường trong 100 m. Không có giao thông trực tiếp, hãy tuân thủ chỉ dẫn tại chỗ.',roadDisabled:'Tuyến ô tô cần máy chủ OSRM do người vận hành cấu hình.',roadConsent:'Chỉ khi bấm tính tuyến, tọa độ điểm dừng được gửi tới máy chủ OSRM đã cấu hình.',roadLoading:'Đang tính tuyến…',roadNoRoute:'Không tìm được tuyến phù hợp trong phạm vi điểm dừng (100 m).',roadError:'Không tính được tuyến; vẫn giữ đường chim bay.',roadTime:'Thời gian ước tính',roadPrint:'Tuyến ô tô tham khảo · OSRM / OSM',roadLegend:'Tuyến ô tô tham khảo · không có giao thông trực tiếp'});
 Object.assign(TEXT.en,{styleTab:'Styles',roadRoute:'Calculate car route',roadAir:'Show air distance only',roadEstimate:'Estimated car route · OSRM',roadScope:'Estimated from OSM; stops snap to roads within 100 m. No live traffic; follow local signs and conditions.',roadDisabled:'Car routing needs an operator-configured OSRM server.',roadConsent:'Only Calculate sends stop coordinates to the configured OSRM server.',roadLoading:'Calculating route…',roadNoRoute:'No route near the chosen stops (100 m limit).',roadError:'Route unavailable; air-distance journey remains.',roadTime:'Estimated time',roadPrint:'Estimated car route · OSRM / OSM',roadLegend:'Estimated car route · no live traffic'});
+Object.assign(TEXT.vi,{noResult:'Không thấy địa danh trong chỉ mục Việt Nam hoặc vùng đang xem. Thử tên khác hoặc tọa độ.',searchHint:'Địa danh Việt Nam · quanh bản đồ · tọa độ',gazetteer:'Chỉ mục Việt Nam · OSM',gazetteerDistance:'từ tâm',gazetteerLoading:'Đang tải chỉ mục địa danh Việt Nam…',gazetteerError:'Chỉ mục Việt Nam chưa tải được; vẫn có tìm kiếm trong vùng bản đồ.',gazetteerSource:'Địa danh OSM · bản chụp 2026-12-31',gazetteerScope:'Chỉ mục điểm có tên; không phải danh bạ địa chỉ hoặc dịch vụ đang hoạt động.',gazetteerRetry:'Tải lại chỉ mục'});
+Object.assign(TEXT.en,{noResult:'No match in the Vietnam index or current map view. Try another name or coordinates.',searchHint:'Vietnam places · current view · coordinates',gazetteer:'Vietnam index · OSM',gazetteerDistance:'from center',gazetteerLoading:'Loading Vietnam place index…',gazetteerError:'Vietnam index unavailable; visible map search still works.',gazetteerSource:'OSM place · 2026-12-31 snapshot',gazetteerScope:'Named-node subset, not a complete address or business directory.',gazetteerRetry:'Retry index'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -31,6 +34,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
+let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false;
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
 let journey=readJourney(storage.get('artmapvn.journey',[])),roadEnabled=false,roadCoverage='',roadDate='',road=null,roadController=null,roadMessage='';
@@ -69,7 +73,7 @@ app.innerHTML=`
   </aside>
 </main>
 <dialog id="export-dialog" class="dialog"><form id="export-form"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / PRINT</span><button class="close-dialog" type="button" aria-label="Close" id="close-export">×</button></div><h2 data-i18n="exportTitle"></h2><label data-i18n="title" for="poster-title"></label><input id="poster-title" required maxlength="100"><label data-i18n="subtitle" for="poster-subtitle"></label><input id="poster-subtitle" maxlength="90"><div class="print-selects"><div><label for="poster-format" data-i18n="format"></label><select id="poster-format"><option value="viewport" data-i18n="viewport"></option><option value="square" data-i18n="square"></option><option value="portrait" data-i18n="portrait"></option><option value="landscape" data-i18n="landscape"></option></select></div><div><label for="poster-paper" data-i18n="paper"></label><select id="poster-paper"><option value="cream" data-i18n="cream"></option><option value="charcoal" data-i18n="charcoal"></option><option value="ivory" data-i18n="ivory"></option></select></div><div><label for="resolution" data-i18n="resolution"></label><select id="resolution"><option value="1" data-i18n="normal"></option><option value="2" data-i18n="high"></option></select></div></div><label id="journey-print-row" class="journey-print" hidden><input type="checkbox" id="journey-print"><span data-i18n="journeyPrint"></span></label><div class="print-preview"><canvas id="poster-preview" aria-label="Layout preview"></canvas><small data-i18n="preview"></small><small id="poster-size" role="status"></small></div><p id="export-progress" role="status"></p><div class="dialog-actions"><button type="button" id="cancel-export" data-i18n="cancel"></button><button type="submit" id="download" class="primary" data-i18n="download"></button></div></form></dialog>
-<dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
+<dialog id="about-dialog" class="dialog"><div class="dialog-head"><span class="eyebrow">ARTMAPVN / OPEN MAP</span><button class="close-dialog" id="close-about" aria-label="Close" type="button">×</button></div><h2 data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p><p data-i18n="localOnly"></p><p data-i18n="gazetteerScope"></p><a href="data/README.md" target="_blank" rel="noopener noreferrer">Vietnam OSM index · 2026-12-31 · ODbL</a><br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors — ODbL</a><br><a href="https://papers.reearth.land/attribution" target="_blank" rel="noopener noreferrer">Re:Earth Papers / Protomaps</a><br><a href="https://github.com/vansyson1308/ArtmapVN" target="_blank" rel="noopener noreferrer">ArtmapVN · ezu · MIT / Apache-2.0</a></dialog>
 <div id="toast" class="toast" role="status" hidden></div>`;
 const painter=new Painter();
 let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
@@ -125,8 +129,8 @@ function renderControls(){
 function renderSelected(){
  $('place-name').textContent=named(selected);
  $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
- $('place-source').hidden=selected.source!=='osm';
- $('place-source').textContent=selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
+ $('place-source').hidden=!['osm','gazetteer'].includes(selected.source);
+ $('place-source').textContent=selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
  const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
  $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
 }
@@ -135,21 +139,30 @@ function renderSaved(){
  if(!favorites.length){root.innerHTML=`<p class="panel-note">${t('noneSaved')}</p>`;return;}
  root.innerHTML=favorites.map((p,i)=>`<div class="saved-row"><button data-favorite="${i}"><b>${esc(named(p))}</b><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></button><button class="remove" data-remove="${i}" aria-label="${esc(t('remove'))} ${esc(named(p))}">×</button></div>`).join('');
 }
+function ensureGazetteer(force=false){
+ if(gazetteerIndex||gazetteerPromise||(!force&&gazetteerFailed)||(!force&&searchKey(query).length<2))return;
+ gazetteerFailed=false;
+ const url=new URL('data/vietnam-gazetteer.json.gz',document.baseURI);
+ gazetteerPromise=loadGazetteer(url).then(index=>{gazetteerIndex=index;}).catch(()=>{gazetteerFailed=true;}).finally(()=>{gazetteerPromise=null;renderResults();});
+}
 function computeSearch(){
  const curated=searchPlaces(query);
  if(curated[0]?.id==='coordinates')return curated;
- const local=localSearch(query,visiblePoints).filter(p=>!curated.some(c=>named(c)===named(p)&&Math.abs(c.lat-p.lat)<0.002&&Math.abs(c.lng-p.lng)<0.002));
- return [...curated,...local];
+ const duplicate=(p,c)=>searchKey(named(c))===searchKey(named(p))&&Math.abs(c.lat-p.lat)<0.002&&Math.abs(c.lng-p.lng)<0.002;
+ const local=localSearch(query,visiblePoints).filter(p=>!curated.some(c=>duplicate(p,c)));
+ const national=searchGazetteer(query,gazetteerIndex,map.getCenter()).filter(p=>![...curated,...local].some(c=>duplicate(p,c)));
+ return [...curated,...national,...local];
 }
 function renderResults(){
- const box=$('search-results');
- box.hidden=!query.trim();
+ const box=$('search-results');box.hidden=!query.trim();
  if(box.hidden){box.replaceChildren();currentSearch=[];return;}
+ const curated=searchPlaces(query);if(curated[0]?.id!=='coordinates')ensureGazetteer();
  currentSearch=computeSearch();
- const rows=points=>points.map(p=>'<button class="search-result" data-result="'+esc(p.id)+'"><span><b>'+esc(named(p))+'</b><small>'+esc(p.source==='osm'?categoryLabel(p,language)+' · OSM':p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))+'</small></span>↗</button>').join('');
- if(!currentSearch.length){box.innerHTML='<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
- const local=currentSearch.filter(p=>p.source==='osm'),curated=currentSearch.filter(p=>p.source!=='osm');
- box.innerHTML=(curated.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curated):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'');
+ const rows=points=>points.map(p=>'<button class="search-result" data-result="'+esc(p.id)+'"><span><b>'+esc(named(p))+'</b><small>'+esc(p.source==='gazetteer'?categoryLabel(p,language)+' · '+formatKm(p.distance,language)+' '+t('gazetteerDistance')+' · OSM':p.source==='osm'?categoryLabel(p,language)+' · OSM':p.country||p.lat.toFixed(4)+', '+p.lng.toFixed(4))+'</small></span>↗</button>').join('');
+ const local=currentSearch.filter(p=>p.source==='osm'),national=currentSearch.filter(p=>p.source==='gazetteer'),curatedResults=currentSearch.filter(p=>!['osm','gazetteer'].includes(p.source));
+ const waiting=curated[0]?.id!=='coordinates'?(gazetteerPromise?'<p>'+esc(t('gazetteerLoading'))+'</p>':gazetteerFailed?'<p>'+esc(t('gazetteerError'))+' <button id="gazetteer-retry" type="button">'+esc(t('gazetteerRetry'))+'</button></p>':''):'';
+ if(!currentSearch.length){box.innerHTML=waiting||'<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
+ box.innerHTML=(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
 }
 function projectPoint(p){
  const center=map.getCenter(),lng=p.lng+360*Math.round((center.lng-p.lng)/360);
@@ -266,7 +279,7 @@ $('style-controls').addEventListener('input',e=>{const k=e.target.dataset.param;
 $('reset-style').addEventListener('click',()=>{clearTimeout(styleTimer);styleParams={};renderControls();layer.setArt(activeStyle,styleParams,language);scheduleLink();});
 $('search').addEventListener('input',e=>{query=e.target.value;renderResults()});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();const result=computeSearch();if(result.length===1||result[0]?.id==='coordinates')choosePlace(result[0]);else renderResults();});
-$('search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const result=currentSearch.find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
+$('search-results').addEventListener('click',e=>{if(e.target.closest('#gazetteer-retry')){ensureGazetteer(true);renderResults();return;}const b=e.target.closest('[data-result]');if(!b)return;const result=currentSearch.find(p=>p.id===b.dataset.result);if(result)choosePlace(result)});
 $('search').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';$('search').value='';renderResults();}});
 $('save-place').addEventListener('click',()=>{const i=favorites.findIndex(p=>p.lat===selected.lat&&p.lng===selected.lng);if(i>=0)favorites.splice(i,1);else favorites.push({...selected});storage.set('artmapvn.favorites',favorites);renderSelected();renderSaved();});
 $('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-favorite],[data-remove]');if(!b)return;if(b.hasAttribute('data-remove')){favorites.splice(Number(b.dataset.remove),1);storage.set('artmapvn.favorites',favorites);renderSaved();renderSelected();}else {const p=favorites[Number(b.dataset.favorite)];if(p)choosePlace(p);}});

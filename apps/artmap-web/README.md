@@ -1,10 +1,10 @@
 # ArtmapVN · Thế giới qua nét vẽ
 
-ArtmapVN is a Vietnamese-first, bilingual artistic map explorer and print studio built in the owner's ezu fork. It paints real geographical geometry, not AI-generated map pictures. The application uses the published **@reearth/ezu 0.15.0** WASM build and the fork's original artistic style recipes, with a dedicated CPU Worker. The Rust engine and its existing API are retained. The pinned WASM package has not been rebuilt from the fork in the local VM (no Rust installed).
+ArtmapVN is a Vietnamese-first, bilingual artistic map explorer and print studio built in the owner's ezu fork. It paints real geographical geometry, not AI-generated map pictures. The application uses the published **@reearth/ezu 0.15.0** WASM build and the fork's original artistic style recipes, with a dedicated CPU Worker. The Rust engine and its existing API are retained. The pinned WASM package is upstream 0.15.0; the browser app does not require the native Rust/Go build. Inherited native CI has separate known failures, so do not equate successful web tests with green native CI.
 
 ## Run
 
-Requires Node.js 24+ (tested 24.24.0); no API token or account required for a low-volume preview.
+Requires Node.js 24.5+ (tested 24.24.0); no API token or account required for a low-volume preview.
 
 ```sh
 cd apps/artmap-web
@@ -13,12 +13,12 @@ npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:4173**. The local server binds loopback only. On Windows, after building, double-click `start-artmap.cmd`; on Linux/macOS, run `sh start-artmap.sh`. A packaged preview containing `dist` and `server.mjs` needs only Node.js 24+, not npm dependencies. To develop with live reload use `npm run dev`.
+Open **http://127.0.0.1:4173**. The local server binds loopback only. On Windows, after building, double-click `start-artmap.cmd`; on Linux/macOS, run `sh start-artmap.sh`. A packaged preview containing `dist`, `server.mjs`, `routing.mjs` and launch scripts needs only Node.js 24.5+, not npm dependencies. To develop with live reload use `npm run dev`.
 
-## What works in R6
+## What works in the release candidate
 
 - Real map worldwide using XYZ Web Mercator tile geometry plus Leaflet pan/zoom (z2–15).
-- Vietnam-first destinations with accent-insensitive curated search, coordinate search and actual visible tile features, click-to-select, optional browser location permission and locally saved places. The Nearby tab lists places and points of interest indexed directly from the currently visible MVT geometry, with distance from the map center (not the user). It is not a global geocoder, complete POI directory or verified business listing.
+- Vietnam-first destinations with accent-insensitive curated search, a locally served 26,594-record OSM Vietnam named-node index dated 2026-12-31, coordinate search and actual visible tile features, click-to-select, optional browser location permission and locally saved places. The Nearby tab lists places and points of interest indexed directly from the currently visible MVT geometry, with distance from the map center (not the user). The Vietnam index is loaded only on search; no public geocoder. It may include border-buffer nodes and is not a comprehensive address/POI directory or verified business listing. See public/data/README.md for data provenance.
 - Seven styles: five ezu originals (watercolor, graphite, risograph, stained glass and atlas), plus two ArtmapVN original recipes inspired by Vietnamese lacquer and ink on paper. Both new recipes use real Ezu geometry, multi-pass strokes and world-anchored textures; they are artistic interpretations, not physical lacquer/ink simulations. Palette/brush params change the actual renderer, not just a CSS filter. Atlas uses actual Vietnamese/English MVT names with language fallback. Other artistic styles offer an optional collision-managed place-label overlay (Aa).
 - One URL fragment carries lat/lng/zoom/style, exposed palette/texture overrides, language and the optional overlay label flag. A receiving browser reconstructs the same tile rendering, independent of its previous language/label preferences. Viewport size and local provider data can vary; selected pin becomes the shared map center. Old links still work. Unknown parameter names, malformed colors and invalid numbers never reach the renderer. Saved places remain local.
 - Journey studio: add selected curated/actual MVT places or coordinates, reorder or remove up to 16 numbered stops, fit the journey, and calculate great-circle distances. Dashed connections are **not** walking/driving routes. Optionally configure a private OSRM car-route backend: explicit user-requested route estimates, no public router/API default, no live traffic; see [ROUTING.md](ROUTING.md). Journeys persist locally; share-view links exclude them. Explicitly include or exclude journeys on artwork exports, with non-navigation legend.
@@ -43,7 +43,7 @@ For production or sustained use configure your own licensed, Protomaps-compatibl
 - `VITE_ARTMAP_ATTRIBUTION` and `VITE_ARTMAP_SOURCE_LINK` during build to match your provider's required credit.
 - Static-only hosting: set `VITE_ARTMAP_TILE_TEMPLATE` at build time to a permitted CORS-enabled compatible vector source. Default build expects the local server's /api/tiles endpoint. No public deployment is performed by this project.
 
-Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. The database is fetched, not bundled. Curated search destinations are approximate starting coordinates. Nearby and visible search use actual named point features at the current zoom from the tile bytes already fetched for rendering; coverage depends on the map source. Names and business status have not been independently verified. There is no live traffic, routing, business opening hours or navigation service. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
+Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. Map tiles are fetched from the configured online provider; the small dated place-search index is bundled locally. Curated search destinations are approximate starting coordinates. Nearby and visible search use actual named point features at the current zoom from the tile bytes already fetched for rendering; coverage depends on the map source. Names and business status have not been independently verified. There is no live traffic, turn-by-turn navigation or verified business opening-hours service. No road routing is enabled by default; the optional operator-configured OSRM graph provides estimated car routes in its documented coverage only. The supplied Hanoi add-on is central Hanoi, not nationwide. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
 
 - Engine and styles: upstream [ezu](https://github.com/reearth/ezu), MIT OR Apache-2.0.
 - Leaflet: BSD-2-Clause (package license).
@@ -63,4 +63,4 @@ E2E default intercepts tile requests with the upstream test fixture: it verifies
 
 ## Product roadmap
 
-R6 adds an optional private road-route backend. Next: better search and map source configuration, smoother transitions and release packaging. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.
+The release candidate includes locally served search, seven renderer styles, print studio, and optional private road routing. Future work: additional authorized tile-source options, performance and broader validated routing coverage. The artistic rendering is real, but the current app is not a replacement for globally maintained Google Maps data, route planning or street-view functionality.

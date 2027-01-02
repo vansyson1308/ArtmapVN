@@ -4,6 +4,7 @@
  * Intended for local/private evaluation; use a permitted provider for production.
  */
 import http from 'node:http';
+import {spawn} from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {makeRouter} from './routing.mjs';
@@ -13,7 +14,7 @@ const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const TEMPLATE=process.env.ARTMAP_TILE_TEMPLATE || 'https://papers.reearth.land/protomaps/{z}/{x}/{y}.mvt';
 const tilePattern=/^\/api\/tiles\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.mvt$/;
 const MAX_BYTES=64*1024*1024,MAX_TILES=220,MAX_TILE_BYTES=4*1024*1024,TTL=60*60*1000;
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wasm':'application/wasm','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8','.myb':'application/json','.png':'image/png','.svg':'image/svg+xml'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wasm':'application/wasm','.gz':'application/gzip','.md':'text/plain; charset=utf-8','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8','.myb':'application/json','.png':'image/png','.svg':'image/svg+xml'};
 export function parseTile(p){
  const m=p.match(tilePattern);if(!m)return null;
  const [z,x,y]=m.slice(1).map(Number);if(z<0||z>15||x>=2**z||y>=2**z)return null;
@@ -94,5 +95,14 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const port=Number(process.env.PORT||4173);
  const host=process.env.HOST||'127.0.0.1';
  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid PORT');
- createServer().listen(port,host,()=>console.log('ArtmapVN: http://'+host+':'+port+' (local preview)'));
+ const server=createServer();
+ server.on('error',error=>{console.error('ArtmapVN could not start:',error.message);process.exitCode=1;});
+ server.listen(port,host,()=>{
+  const url='http://'+host+':'+port;
+  console.log('ArtmapVN: '+url+' (local preview)');
+  if(process.env.ARTMAP_OPEN_BROWSER==='1'&&process.platform==='win32'&&['127.0.0.1','localhost'].includes(host)){
+   const child=spawn('cmd.exe',['/d','/c','start','','http://127.0.0.1:'+port],{detached:true,stdio:'ignore',windowsHide:true});
+   child.on('error',()=>console.log('Open '+url+' manually.'));child.unref();
+  }
+ });
 }

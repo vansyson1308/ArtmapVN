@@ -289,3 +289,31 @@ test('NoRoute does not masquerade as a road route',async({page})=>{
  await expect(page.locator('#journey-distance-label')).toContainText('đường chim bay');
  await expect(page.locator('#journey-total')).toHaveText(distance);await expect(page.locator('#road-time')).toBeHidden();
 });
+
+test('offline Vietnam index searches beyond current view without external geocoder',async({page})=>{
+ const requests=[];page.on('request',r=>requests.push(r.url()));
+ await setup(page,{width:1080,height:720});await waitPaint(page);
+ expect(requests.some(x=>x.includes('vietnam-gazetteer.json.gz'))).toBe(false);
+ await page.locator('#search').fill('con son kiep bac');
+ const item=page.locator('[data-result="vn:5141145956"]');
+ await expect(item).toBeVisible({timeout:20000});
+ await expect(item).toContainText('Khu di tích Côn Sơn - Kiếp Bạc');
+ await expect(page.locator('#search-results')).toContainText('2026-12-31');
+ expect(requests.filter(x=>x.includes('vietnam-gazetteer.json.gz'))).toHaveLength(1);
+ await item.click();await waitPaint(page);
+ await expect(page.locator('#place-name')).toHaveText('Khu di tích Côn Sơn - Kiếp Bạc');
+ await expect(page.locator('#place-coord')).toContainText('21.15100');
+ await expect(page.locator('#place-source')).toContainText('2026-12-31');
+ await shot(page,'con-son-index-map.png');
+ await page.locator('#search').fill('dien bien phu');
+ await expect(page.locator('[data-result="vn:428504674"]')).toBeVisible();
+ expect(requests.filter(x=>x.includes('vietnam-gazetteer.json.gz'))).toHaveLength(1);
+});
+test('missing national index retains ordinary curated and coordinate search',async({page})=>{
+ let attempts=0;await page.route('**/data/vietnam-gazetteer.json.gz',r=>{attempts++;return r.fulfill({status:503,body:'unavailable'});});
+ await setup(page,{width:500,height:600});await waitPaint(page);
+ await page.locator('#search').fill('Hoi An');await expect(page.locator('[data-result=hoian]')).toBeVisible();await expect(page.locator('#gazetteer-retry')).toBeVisible();
+ expect(attempts).toBe(1);await page.locator('#gazetteer-retry').click();await expect(page.locator('#gazetteer-retry')).toBeVisible();expect(attempts).toBe(2);
+ await page.locator('#search').fill('21.0285,105.8542');await page.locator('#search-form button').click();
+ await expect(page.locator('#place-name')).toHaveText('Tọa độ đã chọn');expect(attempts).toBe(2);
+});
