@@ -1,8 +1,16 @@
 # ArtmapVN · Thế giới qua nét vẽ
 
-ArtmapVN is a Vietnamese-first, bilingual artistic map explorer and print studio built in the owner's ezu fork. It paints real geographical geometry, not AI-generated map pictures. The application uses the published **@reearth/ezu 0.15.0** WASM build and the fork's original artistic style recipes, with a dedicated CPU Worker. The Rust engine and its existing API are retained. The pinned WASM package is upstream 0.15.0; the browser app does not require the native Rust/Go build. Inherited native CI has separate known failures, so do not equate successful web tests with green native CI.
+ArtmapVN is a Vietnamese-first, bilingual artistic map explorer and print studio built in the owner's ezu fork. It paints real geographical geometry, not AI-generated map pictures. The application uses the published **@reearth/ezu 0.15.0** WASM build and the fork's original artistic style recipes, with a dedicated CPU Worker. The Rust engine and its existing API are retained. The pinned WASM package is upstream 0.15.0; the browser app does not require the native Rust/Go build. The native engine has a separate CI matrix; web success alone does not establish native success.
 
-## Run
+## Download and start (Hanoi Offline Edition)
+
+Use the platform-specific release ZIP, not the GitHub source-code ZIP. Extract the complete archive and open the included `START-HERE.txt`. Windows x64: double-click `START-ARTMAPVN.cmd`; Linux x86_64: run `sh START-ARTMAPVN.sh`. The first launch downloads pinned and checksum-verified official Node/OSRM runtimes; subsequent launches use the cache. Maps and central Hanoi motorcycle routes work locally, with no account, npm install, or public tile service. See [RELEASE-START.md](RELEASE-START.md) for system requirements and troubleshooting.
+
+The data pack covers Hanoi, not the full world. The separate GPS tracking beta has not been tested on the road or on a physical phone. The included turn-by-turn maneuver preview is manual, not live turn-by-turn guidance. No automatic rerouting, live traffic, or mobile APK.
+
+The sections below document development and optional advanced modes; they are not the integrated download's launch instructions.
+
+## Build the source / developer mode
 
 Requires Node.js 24.5+ (tested 24.24.0); no API token or account required for a low-volume preview.
 
@@ -17,7 +25,7 @@ Open **http://127.0.0.1:4173**. The local server binds loopback only. On Windows
 
 ## What works in the release candidate
 
-- Real map worldwide using XYZ Web Mercator tile geometry plus Leaflet pan/zoom (z2–15).
+- Real map geometry using XYZ Web Mercator tiles plus Leaflet pan/zoom (z2–15), within the installed archive or an authorized configured provider.
 - Vietnam-first destinations with accent-insensitive curated search, a locally served 26,594-record OSM Vietnam named-node index dated 2026-12-31, coordinate search and actual visible tile features, click-to-select, optional browser location permission and locally saved places. The Nearby tab lists places and points of interest indexed directly from the currently visible MVT geometry, with distance from the map center (not the user). The Vietnam index is loaded only on search; no public geocoder. It may include border-buffer nodes and is not a comprehensive address/POI directory or verified business listing. See public/data/README.md for data provenance.
 - Seven styles: five ezu originals (watercolor, graphite, risograph, stained glass and atlas), plus two ArtmapVN original recipes inspired by Vietnamese lacquer and ink on paper. Both new recipes use real Ezu geometry, multi-pass strokes and world-anchored textures; they are artistic interpretations, not physical lacquer/ink simulations. Palette/brush params change the actual renderer, not just a CSS filter. Atlas uses actual Vietnamese/English MVT names with language fallback. Other artistic styles offer an optional collision-managed place-label overlay (Aa).
 - One URL fragment carries lat/lng/zoom/style, exposed palette/texture overrides, language and the optional overlay label flag. A receiving browser reconstructs the same tile rendering, independent of its previous language/label preferences. Viewport size and local provider data can vary; selected pin becomes the shared map center. Old links still work. Unknown parameter names, malformed colors and invalid numbers never reach the renderer. Saved places remain local.
@@ -35,7 +43,7 @@ Leaflet view → bounded Painter queue → ezu WASM in a Worker
                 Re:Earth Papers preview source / Protomaps / OSM
 ```
 
-The preview uses the same public tile service as upstream example styles, `https://papers.reearth.land/protomaps/{z}/{x}/{y}.mvt` (CORS publicly available, z0–15). This is a preview dependency, not an SLA or permission for bulk use. The gateway bounds concurrency to four, coalesces in-flight requests, caches 64 MiB / 220 tiles for one hour, returns 429 instead of retrying a throttled source, and accepts only validated z/x/y rather than arbitrary URLs. Source data may change. When the provider fails, ArtmapVN says so. It never draws fake geography.
+Only when a developer explicitly sets ARTMAP_PREVIEW_TILES=1, the preview uses the same public tile service as upstream example styles, `https://papers.reearth.land/protomaps/{z}/{x}/{y}.mvt` (CORS publicly available, z0–15). This is a preview dependency, not an SLA or permission for bulk use. The gateway bounds concurrency to four, coalesces in-flight requests, caches 64 MiB / 220 tiles for one hour, returns 429 instead of retrying a throttled source, and accepts only validated z/x/y rather than arbitrary URLs. Source data may change. When the provider fails, ArtmapVN says so. It never draws fake geography.
 
 For production or sustained use configure your own licensed, Protomaps-compatible MVT source:
 
@@ -43,7 +51,7 @@ For production or sustained use configure your own licensed, Protomaps-compatibl
 - `VITE_ARTMAP_ATTRIBUTION` and `VITE_ARTMAP_SOURCE_LINK` during build to match your provider's required credit.
 - Static-only hosting: set `VITE_ARTMAP_TILE_TEMPLATE` at build time to a permitted CORS-enabled compatible vector source. Default build expects the local server's /api/tiles endpoint. No public deployment is performed by this project.
 
-Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. Map tiles are fetched from the configured online provider; the small dated place-search index is bundled locally. Curated search destinations are approximate starting coordinates. Nearby and visible search use actual named point features at the current zoom from the tile bytes already fetched for rendering; coverage depends on the map source. Names and business status have not been independently verified. There is no live traffic, turn-by-turn navigation or verified business opening-hours service. No road routing is enabled by default; the optional operator-configured OSRM graph provides estimated car routes in its documented coverage only. The supplied Hanoi add-on is central Hanoi, not nationwide. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
+Data: [Re:Earth Papers attribution](https://papers.reearth.land/attribution), [Protomaps](https://protomaps.com), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Attribution is visible on the map and printed in exports. Map tiles in the integrated release are read from the local PMTiles archive; configured online providers are optional developer/operator modes. The small dated place-search index is bundled locally. Curated search destinations are approximate starting coordinates. Nearby and visible search use actual named point features at the current zoom from the tile bytes already fetched for rendering; coverage depends on the map source. Names and business status have not been independently verified. There is no live traffic, field-verified turn-by-turn GPS navigation or verified business opening-hours service. The integrated download enables the included estimated motorcycle routing by default; the standalone developer server enables routing only when configured. The supplied Hanoi add-on is central Hanoi, not nationwide. Mapping tiles reveal requested tile coordinates to the provider; rendering happens on-device. No analytics, logins, uploads, or location collection. Saved locations and language are local preferences; sharing a link is the user's action.
 
 - Engine and styles: upstream [ezu](https://github.com/reearth/ezu), MIT OR Apache-2.0.
 - Leaflet: BSD-2-Clause (package license).

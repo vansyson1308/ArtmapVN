@@ -1,4 +1,4 @@
-# ArtmapVN — Hanoi offline edition (release candidate)
+# ArtmapVN — Hanoi Offline Edition
 
 ## Windows 10/11 x64
 1. Extract the entire ZIP into a new writable folder (do not run inside ZIP). Open the extracted `ArtmapVN` folder.

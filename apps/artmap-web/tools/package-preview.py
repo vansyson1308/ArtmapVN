@@ -18,8 +18,15 @@ def main():
     paths={}
     for file in (APP/"dist").rglob("*"):
         if file.is_file():paths[file.relative_to(APP).as_posix()]=file
-    for name in ["server.mjs","routing.mjs","start-artmap.cmd","start-artmap.sh","start-artmap-hanoi.cmd","start-artmap-hanoi.sh","start-artmap-motorcycle.cmd","start-artmap-motorcycle.sh","START-HERE.txt","README.md","ROUTING.md"]:
+    for name in ["server.mjs","routing.mjs","README.md","ROUTING.md"]:
         paths[name]=APP/name
+    # Standalone source preview keeps advanced launch scripts; the integrated
+    # download presents one entry point per OS and a current quick-start.
+    if args.router_dir:
+        paths["START-HERE.txt"]=APP/"START-HERE-RELEASE.txt"
+    else:
+        for name in ["start-artmap.cmd","start-artmap.sh","start-artmap-hanoi.cmd","start-artmap-hanoi.sh","start-artmap-motorcycle.cmd","start-artmap-motorcycle.sh","START-HERE.txt"]:
+            paths[name]=APP/name
     paths["offline-tiles.mjs"]=APP/"runtime/offline-tiles.mjs"
     paths["OFFLINE-DATA.md"]=APP/"OFFLINE-DATA.md"
     for name in ["PMTiles-LICENSE.txt","fflate-LICENSE.txt"]:paths["licenses/"+name]=APP/"licenses"/name
@@ -62,7 +69,7 @@ def main():
     paths["tools/motorcycle-artmapvn.lua"]=APP/"tools/motorcycle-artmapvn.lua"
     missing=[n for n,p in paths.items() if not p.is_file()]
     if missing:cli.error("Missing: "+", ".join(missing))
-    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else [],"bundledRouterData":bool(args.router_dir),"routerBuildPlatform":args.router_platform if args.router_dir else None,"integratedLauncher":bool(args.router_dir),"firstRunOfficialRuntimeDownload":bool(args.router_dir)}
+    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":bool(args.router_dir),"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else [],"bundledRouterData":bool(args.router_dir),"routerBuildPlatform":args.router_platform if args.router_dir else None,"integratedLauncher":bool(args.router_dir),"firstRunOfficialRuntimeDownload":bool(args.router_dir)}
     files={n:p.read_bytes() for n,p in paths.items()}
     files["BUILD.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
     files["SHA256SUMS"]="".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items())).encode()
