@@ -2,7 +2,8 @@
 # This is a CI builder, not a runtime download or user-side install requirement.
 param(
   [Parameter(Mandatory=$true)][string]$OutputDirectory,
-  [Parameter(Mandatory=$true)][string]$SeedPbf
+  [Parameter(Mandatory=$true)][string]$SeedPbf,
+  [switch]$Vietnam
 )
 $ErrorActionPreference = 'Stop'
 $App = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -23,7 +24,10 @@ function Fetch-Verified([string]$Url,[string]$File,[string]$Expected) {
   Assert-Sha ($File+'.part') $Expected
   Move-Item -LiteralPath ($File+'.part') -Destination $File
 }
-$PbfSha='60adf0ea4d7117d555f575382eae0f825a381d00daade7b20e91470940b91fd2'
+$PbfSha = if ($Vietnam) { 'bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617' } else { '60adf0ea4d7117d555f575382eae0f825a381d00daade7b20e91470940b91fd2' }
+$Graph = if ($Vietnam) { 'vietnam-motorcycle' } else { 'hanoi-motorcycle' }
+$GraphPbf = "router/data/$Graph.osm.pbf"
+$GraphBase = "router/data/$Graph.osrm"
 Assert-Sha $Seed $PbfSha
 New-Item -ItemType Directory -Path $Out | Out-Null
 Push-Location -LiteralPath $Out
@@ -64,16 +68,17 @@ target_compile_definitions(bz2 PRIVATE _CRT_SECURE_NO_WARNINGS)
   Run-Native 'tar.exe' @('-xf','osrm-profiles.tgz')
   Copy-Item -LiteralPath (Join-Path $App 'tools/motorcycle-artmapvn.lua') -Destination 'package/profiles/'
   New-Item -ItemType Directory -Path 'router/data' -Force | Out-Null
-  Copy-Item -LiteralPath $Seed -Destination 'router/data/hanoi-motorcycle.osm.pbf'
-  Assert-Sha 'router/data/hanoi-motorcycle.osm.pbf' $PbfSha
-  Run-Native './osrm/binding_napi_v8/osrm-extract.exe' @('--threads','2','-p','package/profiles/motorcycle-artmapvn.lua','router/data/hanoi-motorcycle.osm.pbf')
-  Run-Native './osrm/binding_napi_v8/osrm-partition.exe' @('--threads','2','router/data/hanoi-motorcycle.osrm')
-  Run-Native './osrm/binding_napi_v8/osrm-customize.exe' @('--threads','2','router/data/hanoi-motorcycle.osrm')
+  Copy-Item -LiteralPath $Seed -Destination $GraphPbf
+  Assert-Sha $GraphPbf $PbfSha
+  Run-Native './osrm/binding_napi_v8/osrm-extract.exe' @('--threads','2','-p','package/profiles/motorcycle-artmapvn.lua',$GraphPbf)
+  Run-Native './osrm/binding_napi_v8/osrm-partition.exe' @('--threads','2',$GraphBase)
+  Run-Native './osrm/binding_napi_v8/osrm-customize.exe' @('--threads','2',$GraphBase)
   foreach($rel in @('tools/motorcycle-artmapvn.lua','public/data/LICENSE-ODbL-1.0.txt','licenses/OSRM-LICENSE.txt')) {
     Copy-Item -LiteralPath (Join-Path $App $rel) -Destination 'router/'
   }
-  Copy-Item -LiteralPath (Join-Path $App 'tools/ROUTER-RELEASE-NOTICE.md') -Destination 'router/README.md'
-  $lines = @(Get-ChildItem -LiteralPath 'router/data' -File | Sort-Object Name | ForEach-Object {
+  $Notice = if ($Vietnam) { 'tools/ROUTER-VIETNAM-NOTICE.md' } else { 'tools/ROUTER-RELEASE-NOTICE.md' }
+  Copy-Item -LiteralPath (Join-Path $App $Notice) -Destination 'router/README.md'
+  $lines = @(Get-ChildItem -LiteralPath 'router/data' -File | Where-Object { -not $Vietnam -or $_.Name -like "$Graph.osrm.*" } | Sort-Object Name | ForEach-Object {
     $h=(Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
     "$h  data/$($_.Name)"
   })

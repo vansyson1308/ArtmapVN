@@ -4,7 +4,9 @@
  */
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {access,readdir,rm,readFile} from 'node:fs/promises';
+import {access,readdir,rm,readFile,stat} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {prepareRouterStage,requiresRouterStage} from './osrm-stage.mjs';
 import net from 'node:net';
 import http from 'node:http';
@@ -14,7 +16,8 @@ const root=path.dirname(fileURLToPath(import.meta.url)),args=process.argv.slice(
 const smoke=args.includes('--smoke'),noBrowser=smoke||args.includes('--no-browser');
 const win=process.platform==='win32';
 const router=path.join(root,'runtime-cache','osrm','binding_napi_v8',win?'osrm-routed.exe':'osrm-routed');
-const graph=path.join('router','data','hanoi-motorcycle.osrm');
+const HANOI_GRAPH='hanoi-motorcycle.osrm',NATIONAL_GRAPH='vietnam-motorcycle.osrm';
+const NATIONAL_MAP={name:'vietnam-mainland-20270101.pmtiles',sha256:'1fbbd2ce7288b0ff0eba1c5e97132444b875bee46111c1f90e94c346fc9e734a',bytes:932020744};
 const stops=[{lat:21.024789,lng:105.851647},{lat:21.028853,lng:105.803054}];
 const children=[];let stopping=false,stagePromise=null,stagedRouter=null,routerState=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -67,6 +70,19 @@ function openBrowser(url){
 async function main(){
  const manifest=JSON.parse(await readFile(path.join(root,'BUILD.json'),'utf8'));
  const platform=win?'windows-x64':'linux-x64';
+ const national=manifest.edition==='vietnam-mainland';
+ const graph=path.join('router','data',national?NATIONAL_GRAPH:HANOI_GRAPH);
+ let mapPath;
+ if(national){
+  if(manifest.routerGraph!==NATIONAL_GRAPH||manifest.requiredMap?.name!==NATIONAL_MAP.name||manifest.requiredMap?.sha256!==NATIONAL_MAP.sha256||manifest.requiredMap?.bytes!==NATIONAL_MAP.bytes)throw Error('Invalid national package manifest');
+  mapPath=path.join(root,'data',NATIONAL_MAP.name);
+  const info=await stat(mapPath).catch(()=>null);
+  if(!info?.isFile()||info.size!==NATIONAL_MAP.bytes)throw Error('Missing or incomplete national map. Place '+NATIONAL_MAP.name+' in the data folder; see START-HERE.txt.');
+  console.log('Verifying the shared national map archive…');
+  const sha=createHash('sha256');for await(const chunk of createReadStream(mapPath))sha.update(chunk);
+  if(sha.digest('hex')!==NATIONAL_MAP.sha256)throw Error('National map SHA-256 mismatch; download the verified map asset again.');
+  if(stopping)return;
+ }
  if(manifest.routerBuildPlatform&&manifest.routerBuildPlatform!==platform)throw Error('This package contains a '+manifest.routerBuildPlatform+' graph. Download the '+platform+' ArtmapVN release.');
  await access(router);await access(path.join(root,graph+'.mldgr'));await access(path.join(root,'dist','index.html'));
  if(!(await readdir(path.join(root,'data'))).some(n=>n.endsWith('.pmtiles')))throw Error('No local PMTiles map. Extract the complete ArtmapVN release.');
@@ -81,16 +97,17 @@ async function main(){
  const routingRuntime=stagedRouter||{exe:router,cwd:root,graph};
  routerState=start(routingRuntime.exe,['--verbosity',smoke?'INFO':'WARNING','--ip','127.0.0.1','--port',String(routerPort),'--algorithm','mld','--threads','2','--max-viaroute-size','16',routingRuntime.graph],process.env,routingRuntime.cwd);
  const probe='/route/v1/driving/105.851647,21.024789;105.803054,21.028853?overview=false&steps=false';
- await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>5900&&r.routes[0].distance<6300;},win?150000:45000);
- const env={...process.env,HOST:'127.0.0.1',PORT:String(port),ARTMAP_MOTORCYCLE_ROUTE_BASE:'http://127.0.0.1:'+routerPort,ARTMAP_ROUTE_COVERAGE:'Hanoi central region',ARTMAP_ROUTE_DATA_DATE:'2026-12-31',ARTMAP_PREVIEW_TILES:'0'};
+ await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>(national?5000:5900)&&r.routes[0].distance<(national?9000:6300);},national?240000:win?150000:45000);
+ const env={...process.env,HOST:'127.0.0.1',PORT:String(port),ARTMAP_MOTORCYCLE_ROUTE_BASE:'http://127.0.0.1:'+routerPort,ARTMAP_ROUTE_COVERAGE:national?'Vietnam regional extract (road network)':'Hanoi central region',ARTMAP_ROUTE_DATA_DATE:national?'2027-01-01':'2026-12-31',ARTMAP_PREVIEW_TILES:'0'};
  for(const key of ['ARTMAP_ROUTE_BASE','ARTMAP_TILE_TEMPLATE','ARTMAP_OFFLINE_ARCHIVES','ARTMAP_OPEN_BROWSER','ARTMAP_ALLOWED_HOSTS','NODE_OPTIONS','HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'])delete env[key];
+ if(mapPath)env.ARTMAP_OFFLINE_ARCHIVES=mapPath;
  const appState=start(process.execPath,[path.join(root,'server.mjs')],env);
  await ready(appState,port,'/api/capabilities',b=>{const d=JSON.parse(b);return d.routeModes?.includes('motorcycle')&&d.tileSource?.mode==='offline';});
  const url='http://127.0.0.1:'+port;console.log('ARTMAPVN_READY '+url);
  if(smoke){
   const tile=await request(port,'/api/tiles/13/6504/3606.mvt');
   const route=await request(port,'/api/route',{stops,mode:'motorcycle'});const r=JSON.parse(route.data);
-  if(tile.status!==200||tile.data.length<1000||route.status!==200||r.code!=='Ok'||r.mode!=='motorcycle'||Math.abs(r.distanceMeters-6079.9)>25||r.steps?.length!==11||r.geometry?.length<200)throw Error('Release smoke acceptance failed');
+  if(tile.status!==200||tile.data.length<1000||route.status!==200||r.code!=='Ok'||r.mode!=='motorcycle'||(national?!(r.distanceMeters>5000&&r.distanceMeters<9000&&r.steps?.length>=3):Math.abs(r.distanceMeters-6079.9)>25||r.steps?.length!==11)||r.geometry?.length<200)throw Error('Release smoke acceptance failed');
   console.log('ARTMAPVN_SMOKE_OK',JSON.stringify({tileBytes:tile.data.length,distanceMeters:r.distanceMeters,durationSeconds:r.durationSeconds,steps:r.steps.length,geometry:r.geometry.length}));
   await cleanup();return;
  }
