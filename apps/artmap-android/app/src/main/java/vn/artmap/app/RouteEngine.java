@@ -46,6 +46,13 @@ final class RouteEngine implements Closeable {
             String template;
             try(InputStream in=context.getAssets().open("packs/valhalla.json")){ByteArrayOutputStream bytes=new ByteArrayOutputStream();copy(in,bytes);template=new String(bytes.toByteArray(),StandardCharsets.UTF_8);}
             JSONObject json=new JSONObject(template);
+            JSONObject limits=json.optJSONObject("service_limits");
+            if(limits!=null){
+                for(String mode:new String[]{"motor_scooter","auto"}){
+                    JSONObject limit=limits.optJSONObject(mode);
+                    if(limit!=null)limit.put("max_distance",2000000);
+                }
+            }
             JSONObject mjolnir=json.getJSONObject("mjolnir");
             mjolnir.remove("tile_url"); mjolnir.remove("traffic_extract"); mjolnir.remove("admin"); mjolnir.remove("timezone"); mjolnir.put("max_cache_size",128*1024*1024); mjolnir.put("tile_extract",tar.getAbsolutePath());
             mjolnir.put("tile_dir",new File(context.getFilesDir(),"no-remote-tiles").getAbsolutePath());
@@ -53,8 +60,32 @@ final class RouteEngine implements Closeable {
             engine=new Valhalla(config.getAbsolutePath());
         }
         String response=engine.routeRaw(query.toString());
-        if(response.length()>4*1024*1024)throw new IOException("Route too large");
-        return response;
+        if(response.length()>16*1024*1024)throw new IOException("Route too large");
+        // Keep only fields needed for the validated map and turn list. Valhalla also sends
+        // large per-intersection diagnostics and duplicate per-step geometries.
+        JSONObject rawResponse=new JSONObject(response);
+        if(!"Ok".equals(rawResponse.optString("code")))return response;
+        JSONObject original=rawResponse.getJSONArray("routes").getJSONObject(0);
+        String costing=query.getString("costing");
+        if(!costing.equals(original.optString("weight_name")))throw new IOException("Unexpected routing mode");
+        JSONArray compactLegs=new JSONArray();
+        JSONArray legs=original.getJSONArray("legs");
+        for(int i=0;i<legs.length();i++){
+            JSONArray compactSteps=new JSONArray(),steps=legs.getJSONObject(i).getJSONArray("steps");
+            for(int j=0;j<steps.length();j++){
+                JSONObject step=steps.getJSONObject(j);
+                if(!"right".equals(step.optString("driving_side")))throw new IOException("Unsupported traffic side");
+                JSONObject compactStep=new JSONObject();
+                for(String key:new String[]{"name","ref","distance","duration","driving_side","maneuver"})if(step.has(key))compactStep.put(key,step.get(key));
+                compactSteps.put(compactStep);
+            }
+            compactLegs.put(new JSONObject().put("steps",compactSteps));
+        }
+        JSONObject route=new JSONObject().put("distance",original.getDouble("distance")).put("duration",original.getDouble("duration"))
+            .put("geometry",original.getJSONObject("geometry")).put("legs",compactLegs);
+        String compact=new JSONObject().put("code","Ok").put("routes",new JSONArray().put(route)).put("waypoints",rawResponse.getJSONArray("waypoints")).toString();
+        if(compact.length()>4*1024*1024)throw new IOException("Route too large");
+        return compact;
     }
     private static void copy(InputStream in,OutputStream out)throws IOException{byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
     synchronized public void close(){if(engine!=null){engine.close();engine=null;}}

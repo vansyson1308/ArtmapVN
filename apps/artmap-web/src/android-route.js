@@ -28,5 +28,5 @@ export function nativeRoute(stops,signal,mode){
 }
 export async function saveNativePng(blob,name){
  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
- window.ArtmapAndroid.savePng(String(data).split(',')[1],name);
+ if(!window.ArtmapAndroid.savePng(String(data).split(',')[1],name))throw new Error('PNG too large or invalid');
 }

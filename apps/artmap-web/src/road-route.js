@@ -5,7 +5,7 @@ export function roadGeometry(geometry,centerLng){
  if(!geometry?.length)return [];
  const out=[[geometry[0][0],nearLng(geometry[0][1],centerLng)]];
  for(const [lat,lng] of geometry.slice(1))out.push([lat,nearLng(lng,out.at(-1)[1])]);
- const lo=Math.min(...out.map(p=>p[1])),hi=Math.max(...out.map(p=>p[1])),shift=360*Math.round((centerLng-(lo+hi)/2)/360);
+ let lo=Infinity,hi=-Infinity;for(const p of out){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1]);}const shift=360*Math.round((centerLng-(lo+hi)/2)/360);
  return out.map(([lat,lng])=>[lat,lng+shift]);
 }
 export function routeTime(seconds,lang){

@@ -15,7 +15,11 @@ function candidates(shape,point){
  return shape.legs.map(s=>{const p=project(point,s.a,s.b);return {at:s.start+p.f*s.length,error:p.error};});
 }
 export function prepareProgress(road){
- if(!Array.isArray(road?.geometry)||road.geometry.length<2||!road.steps?.length)return null;
+ if(!Array.isArray(road?.geometry)||road.geometry.length<2||!Array.isArray(road?.steps)||!road.steps.length)return null;
+ // The current beta projects every maneuver against the full line: O(vertices × steps).
+ // Refuse oversized shapes before any scan so a nationwide preview cannot freeze the UI.
+ // The route geometry and manual instructions remain available unchanged.
+ if(road.geometry.length>20000||road.steps.length>300||road.geometry.length*road.steps.length>2000000)return null;
  let length=0;const legs=[];
  for(let i=1;i<road.geometry.length;i++){
   const a=road.geometry[i-1],b=road.geometry[i],n=norm(xy(b,a));

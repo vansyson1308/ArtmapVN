@@ -157,11 +157,12 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->{if(web!=null)web.evaluateJavascript(js,null);});
             });
         }
-        @JavascriptInterface public void savePng(String data,String filename){
-            if(data.length()>24*1024*1024||!filename.matches("ArtmapVN-[a-z0-9-]+\\.png"))return;
-            try{byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<8||bytes[0]!=(byte)137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)return;
+        @JavascriptInterface public boolean savePng(String data,String filename){
+            if(data.length()>24*1024*1024||!filename.matches("ArtmapVN-[a-z0-9-]+\\.png"))return false;
+            try{byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<8||bytes[0]!=(byte)137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)return false;
                 runOnUiThread(()->{if(exportData!=null)return;exportData=bytes;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/png").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,filename);startActivityForResult(intent,EXPORT);});
-            }catch(IllegalArgumentException ignored){}
+            }catch(IllegalArgumentException ignored){return false;}
+            return true;
         }
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] values){
@@ -180,6 +181,7 @@ public final class MainActivity extends Activity {
             }
         }
     }
+    void testImportPack(boolean map,File file){importPackFile(map?IMPORT_MAP:IMPORT_ROUTE,Uri.fromFile(file));}
     private void importPackFile(int kind,Uri uri){
         if(importing)return;
         final boolean map=kind==IMPORT_MAP;

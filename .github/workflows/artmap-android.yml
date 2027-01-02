@@ -1,7 +1,7 @@
 name: ArtmapVN Android candidate
 on:
-  push:
-    branches: ['tam/artmap-android']
+  pull_request:
+    paths: ['apps/artmap-android/**', 'apps/artmap-web/src/**', '.github/workflows/artmap-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,6 +49,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
+          ! grep -q 'android.permission.INTERNET' permissions.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libvalhalla-wrapper.so' 
       - name: Emulator permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -65,6 +68,10 @@ jobs:
           disable-animations: true
           script: |
             cd apps/artmap-android
+            adb shell cmd location set-location-enabled true
+            (while true; do adb emu geo fix 105.854041 21.028333 >/dev/null 2>&1 || true; sleep 3; done) &
+            gps_pid=$!
+            trap 'kill "$gps_pid" 2>/dev/null || true' EXIT
             ./gradlew --no-daemon :app:connectedDebugAndroidTest
             adb logcat -d > android-logcat.txt
       - uses: actions/upload-artifact@v4
