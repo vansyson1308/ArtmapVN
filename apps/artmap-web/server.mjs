@@ -10,8 +10,10 @@ import path from 'node:path';
 import {makeRouter} from './routing.mjs';
 import { fileURLToPath } from 'node:url';
 
-const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
-const TEMPLATE=process.env.ARTMAP_TILE_TEMPLATE || 'https://papers.reearth.land/protomaps/{z}/{x}/{y}.mvt';
+const appDir=path.dirname(fileURLToPath(import.meta.url));
+const root=path.join(appDir,'dist');
+const PREVIEW_TEMPLATE='https://papers.reearth.land/protomaps/{z}/{x}/{y}.mvt';
+const TEMPLATE=process.env.ARTMAP_TILE_TEMPLATE || PREVIEW_TEMPLATE;
 const tilePattern=/^\/api\/tiles\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.mvt$/;
 const MAX_BYTES=64*1024*1024,MAX_TILES=220,MAX_TILE_BYTES=4*1024*1024,TTL=60*60*1000;
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wasm':'application/wasm','.gz':'application/gzip','.md':'text/plain; charset=utf-8','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8','.myb':'application/json','.png':'image/png','.svg':'image/svg+xml'};
@@ -51,7 +53,7 @@ export function makeGateway({template=TEMPLATE,fetcher=fetch,maxConcurrent=4}={}
   }).finally(()=>inFlight.delete(tile.key));
   inFlight.set(tile.key,promise);return promise;
  }
- return {fetchTile,stats:()=>({tiles:cache.size,bytes,inFlight:inFlight.size,queued:queue.length})};
+ return {info:{mode:template===PREVIEW_TEMPLATE?'preview':'custom'},fetchTile,stats:()=>({tiles:cache.size,bytes,inFlight:inFlight.size,queued:queue.length})};
 }
 export function createServer({gateway=makeGateway(),router=makeRouter(),staticRoot=root}={}){
  const json=(res,status,data)=>respond(res,status,JSON.stringify(data),'application/json; charset=utf-8');
@@ -60,7 +62,7 @@ export function createServer({gateway=makeGateway(),router=makeRouter(),staticRo
   let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{return respond(res,400,'Invalid URL');}
   if(p==='/api/capabilities'){
    if(req.method!=='GET')return json(res,405,{code:'MethodNotAllowed'});
-   return json(res,200,{route:router.enabled,routeMode:router.enabled?(router.modes?.[0]||'car'):null,routeModes:router.enabled?(router.modes||['car']):[],coverage:router.enabled?router.coverage||'':'',dataDate:router.enabled?router.dataDate||'':''});
+   return json(res,200,{route:router.enabled,routeMode:router.enabled?(router.modes?.[0]||'car'):null,routeModes:router.enabled?(router.modes||['car']):[],coverage:router.enabled?router.coverage||'':'',dataDate:router.enabled?router.dataDate||'':'',tileSource:gateway.info||{mode:'unknown'}});
   }
   if(p==='/api/route'){
    if(req.method!=='POST')return json(res,405,{code:'MethodNotAllowed'});
@@ -95,11 +97,19 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const port=Number(process.env.PORT||4173);
  const host=process.env.HOST||'127.0.0.1';
  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid PORT');
- const server=createServer();
+ const localNames=await fs.readdir(path.join(appDir,'data')).catch(()=>[]);
+ const configured=process.env.ARTMAP_OFFLINE_ARCHIVES?.split(path.delimiter).filter(Boolean);
+ const filenames=configured?.length?configured:localNames.filter(n=>n.endsWith('.pmtiles')).sort().map(n=>path.join(appDir,'data',n));
+ let gateway;
+ if(filenames.length){const {makeOfflineGateway}=await import('./offline-tiles.mjs');gateway=await makeOfflineGateway(filenames);console.log('Local PMTiles:',gateway.info.archives.map(a=>a.name).join(', '));}
+ else if(process.env.ARTMAP_TILE_TEMPLATE||process.env.ARTMAP_PREVIEW_TILES==='1')gateway=makeGateway();
+ else gateway={info:{mode:'none'},fetchTile:async()=>({status:404,body:Buffer.from('Install local PMTiles map data or configure an authorized tile source')})};
+ const server=createServer({gateway});
+ server.on('close',()=>gateway.close?.());
  server.on('error',error=>{console.error('ArtmapVN could not start:',error.message);process.exitCode=1;});
  server.listen(port,host,()=>{
   const url='http://'+host+':'+port;
-  console.log('ArtmapVN: '+url+' (local preview)');
+  console.log('ArtmapVN: '+url+' (tile source: '+gateway.info.mode+')');
   if(process.env.ARTMAP_OPEN_BROWSER==='1'&&process.platform==='win32'&&['127.0.0.1','localhost'].includes(host)){
    const child=spawn('cmd.exe',['/d','/c','start','','http://127.0.0.1:'+port],{detached:true,stdio:'ignore',windowsHide:true});
    child.on('error',()=>console.log('Open '+url+' manually.'));child.unref();

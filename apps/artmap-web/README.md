@@ -70,3 +70,6 @@ Vietnamese local lookup now includes 26,941 Hanoi addresses and public instituti
 
 ### R11 — mobile directions as a dedicated experience
 On a phone-width screen, successful route calculation opens a map-first view with a large clear path, large maneuver arrow and road name, leg distance, next maneuver, and compact summary/control sheet. Manual preview remains available without geolocation; a separate explicitly enabled GPS tracking beta estimates progress against the already computed road geometry, rejects uncertain/stale/off-route fixes, and never automatically reroutes. No physical GPS/device/road validation yet.
+
+### R12 — local maps, independent of preview tile hosting
+The production launcher automatically opens installed PMTiles archives in `data/`, with no public tile API request or fallback. Installation guidance and provenance: [OFFLINE-DATA.md](OFFLINE-DATA.md). The small Hanoi map and optional broader high-detail Vietnam mainland-region map are intentionally separate distribution assets (large datasets not committed to source). The default empty installation shows a clear missing-map notice. Development-only preview requires an explicit `ARTMAP_PREVIEW_TILES=1`.

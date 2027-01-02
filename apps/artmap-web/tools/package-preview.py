@@ -9,6 +9,7 @@ def main():
     cli.add_argument("output",type=Path)
     cli.add_argument("--commit",required=True)
     cli.add_argument("--tree",required=True)
+    cli.add_argument("--map-archive",type=Path,help="Optional small regional .pmtiles archive to bundle; larger archives are separate")
     args=cli.parse_args()
     if args.output.exists():cli.error("Use a fresh destination")
     if not (APP/"dist/index.html").is_file():cli.error("Run npm run build first")
@@ -17,6 +18,12 @@ def main():
         if file.is_file():paths[file.relative_to(APP).as_posix()]=file
     for name in ["server.mjs","routing.mjs","start-artmap.cmd","start-artmap.sh","start-artmap-hanoi.cmd","start-artmap-hanoi.sh","start-artmap-motorcycle.cmd","start-artmap-motorcycle.sh","START-HERE.txt","README.md","ROUTING.md"]:
         paths[name]=APP/name
+    paths["offline-tiles.mjs"]=APP/"runtime/offline-tiles.mjs"
+    paths["OFFLINE-DATA.md"]=APP/"OFFLINE-DATA.md"
+    for name in ["PMTiles-LICENSE.txt","fflate-LICENSE.txt"]:paths["licenses/"+name]=APP/"licenses"/name
+    if args.map_archive:
+        if args.map_archive.suffix!=".pmtiles" or not args.map_archive.is_file() or args.map_archive.stat().st_size>64*1024*1024:cli.error("Use a valid regional .pmtiles archive under 64 MiB")
+        paths["data/"+args.map_archive.name]=args.map_archive
     for file in APP.glob("R*-QC.md"):paths["QC/"+file.name]=file
     for name in ["LICENSE-APACHE","LICENSE-MIT"]:paths["licenses/"+name]=REPO/name
     paths["licenses/Leaflet-LICENSE.txt"]=APP/"node_modules/leaflet/LICENSE"
@@ -29,7 +36,7 @@ def main():
     paths["tools/motorcycle-artmapvn.lua"]=APP/"tools/motorcycle-artmapvn.lua"
     missing=[n for n,p in paths.items() if not p.is_file()]
     if missing:cli.error("Missing: "+", ".join(missing))
-    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":True}
+    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else []}
     files={n:p.read_bytes() for n,p in paths.items()}
     files["BUILD.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
     files["SHA256SUMS"]="".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items())).encode()

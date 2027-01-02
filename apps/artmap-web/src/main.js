@@ -5,7 +5,7 @@ import {Painter} from './painter.js';
 import {ArtLayer} from './map-layer.js';
 import {PLACES,searchPlaces,encodeView,readView,cleanParams} from './geo.js';
 import {STYLES,byStyle,PARAM_NAMES} from './styles.js';
-import {CREDIT,SOURCE_LINK} from './tile-source.js';
+import {CREDIT,SOURCE_LINK,configureCredit} from './tile-source.js';
 import {loadAddressIndex,searchAddresses} from './address-index.js';
 import {stepInstruction} from './directions.js';
 import {prepareProgress,updateProgress} from './gps-progress.js';
@@ -33,6 +33,8 @@ Object.assign(TEXT.vi,{gpsStart:'GPS theo tuyến (thử nghiệm)',gpsStop:'D�
 Object.assign(TEXT.en,{gpsStart:'GPS route tracking (beta)',gpsStop:'Stop GPS',gpsTitle:'GPS BETA · ROUTE TRACKING',gpsWait:'Waiting for a reliable GPS fix…',gpsUncertain:'Location uncertain · guidance paused',gpsOff:'Outside planned route · stop safely to edit route',gpsDenied:'GPS unavailable · check permissions and HTTPS',gpsArrived:'Near the mapped destination',gpsNote:'GPS beta: fixes are processed in memory, no automatic rerouting. Not road-tested; do not operate while riding.',gpsConfirm:'Enable experimental GPS tracking? Position is processed locally; map tile provider receives viewed tiles. Not road-tested, no automatic rerouting. Operate only while stopped.',gpsMeters:'In ',gpsAccuracy:'GPS accuracy ±',gpsUnsupported:'This route cannot be tracked reliably'});
 Object.assign(TEXT.vi,{mobileRoute:'TUYẾN ĐƯỜNG',mobilePreview:'Xem chỉ đường',mobileSteps:'Các bước',mobileOverview:'Toàn tuyến',mobileClose:'Thoát',mobileFrom:'Từ: ',mobileStep:'Bước ',mobileMode:'Tuyến ước tính',mobileNavigation:'XEM CHỈ DẪN',mobileDisclaimer:'Ước tính từ OSM · không giao thông trực tiếp',mobilePreviewShort:'Xem trước · không GPS trực tiếp'});
 Object.assign(TEXT.en,{mobileRoute:'ROUTE',mobilePreview:'View directions',mobileSteps:'Steps',mobileOverview:'Overview',mobileClose:'Exit',mobileFrom:'From: ',mobileStep:'Step ',mobileMode:'Estimated route',mobileNavigation:'DIRECTIONS PREVIEW',mobileDisclaimer:'OSM estimate · no live traffic',mobilePreviewShort:'Preview · not live GPS'});
+Object.assign(TEXT.vi,{offlineMode:'Bản đồ cục bộ · không cần máy chủ tile',offlineScope:'Dữ liệu đã tải · khu vực ngoài gói có thể không hiển thị',noTiles:'Chưa cài dữ liệu bản đồ. Giải nén gói dữ liệu vào thư mục data.',offlineAbout:'Bản đồ cục bộ từ Protomaps Basemap, OpenStreetMap (ODbL) và Natural Earth. Bản đồ hiển thị theo vùng dữ liệu đã cài, không gửi yêu cầu tile ra Internet.'});
+Object.assign(TEXT.en,{offlineMode:'Local map files · no tile server needed',offlineScope:'Installed data · outside coverage may not display',noTiles:'No map data installed. Extract the map package into the data directory.',offlineAbout:'Local maps from Protomaps Basemap, OpenStreetMap (ODbL), and Natural Earth. Coverage depends on installed archives; no external tile requests.'});
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -46,6 +48,7 @@ if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=in
 let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false;
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
+let tileInfo={mode:'unknown'};
 let planner={open:false,collapsed:false,from:null,to:null,mode:'motorcycle',focus:null,results:[]},routeModes=[],stepIndex=-1;
 let journey=readJourney(storage.get('artmapvn.journey',[])),roadEnabled=false,roadCoverage='',roadDate='',road=null,roadController=null,roadMessage='';
 let gps=null,gpsMarker=null,gpsCircle=null,gpsTimer=null,mobileShowSteps=false;
@@ -118,7 +121,7 @@ const marker=L.marker([selected.lat,selected.lng],{icon:L.divIcon({className:'ma
 function refreshStatus(){
  const el=$('map-status'),s=mapStatus,loading=s.pending>0,err=s.failed>0;
  el.classList.toggle('loading',loading);el.classList.toggle('error',err);
- $('status-text').textContent=loading?`${t('painting')} · ${s.ready}/${s.requested}`:err?`${t('problem')} (${s.failed})`:s.ready===0?t('painting'):s.empty===s.ready?t('empty'):`${t('ready')} · ${byStyle[activeStyle][language]}`;
+ $('status-text').textContent=loading?`${t('painting')} · ${s.ready}/${s.requested}`:err?`${t('problem')} (${s.failed})`:s.ready===0?t('painting'):s.empty===s.ready?t(tileInfo.mode==='none'?'noTiles':'empty'):`${t('ready')} · ${byStyle[activeStyle][language]}`;
  $('retry').hidden=!err||loading;
  if(!loading&&$('export-dialog').open)setTimeout(refreshPrint,120);
 }
@@ -133,6 +136,8 @@ function translate(){
  $('map').setAttribute('aria-label',t('mapTitle'));
  $('toggle-labels').title=t('showLabels');$('toggle-labels').setAttribute('aria-label',t('showLabels'));$('toggle-labels').setAttribute('aria-pressed',String(labelsOn));
  $('source-link').href=SOURCE_LINK;$('source-link').textContent=CREDIT;
+ const mode=document.querySelector('[data-i18n=demo]');if(mode){mode.textContent=t(tileInfo.mode==='offline'?'offlineMode':tileInfo.mode==='none'?'noTiles':'demo');if(tileInfo.mode==='offline')mode.title=t('offlineScope');}
+ const about=document.querySelector('[data-i18n=aboutBody]');if(about&&tileInfo.mode==='offline')about.textContent=t('offlineAbout')+' '+(tileInfo.archives??[]).map(a=>String(a.name)+' ('+String(a.dataDate||'')+')').join('; ');
  document.querySelector('[data-tab=style]').setAttribute('aria-label',t('style'));
  renderDestinations();renderStyles();renderControls();renderSaved();renderSelected();renderResults();renderNearby();renderJourney();refreshLabels();refreshStatus();
 }
@@ -464,7 +469,7 @@ async function calculateRoad(mode='car',fit=false){
 $('road-calculate').onclick=()=>calculateRoad('car');
 $('planner-calculate').onclick=()=>{if(!planner.from||!planner.to||!routeModes.includes(planner.mode))return;updateJourney([planner.from,planner.to]);calculateRoad(planner.mode,true);};
 $('road-air').onclick=()=>{stopGPS(false);roadController?.abort();roadController=null;road=null;stepIndex=-1;roadMessage='';renderJourney();refreshLabels();};
-routeCapability().then(info=>{roadEnabled=info.route===true;routeModes=roadEnabled?(Array.isArray(info.routeModes)?info.routeModes.filter(x=>['car','motorcycle'].includes(x)):['car']):[];roadCoverage=typeof info.coverage==='string'?info.coverage.slice(0,100):'';roadDate=typeof info.dataDate==='string'?info.dataDate.slice(0,10):'';renderJourney();});
+routeCapability().then(info=>{tileInfo=info.tileSource??{mode:'unknown'};configureCredit(tileInfo);translate();roadEnabled=info.route===true;routeModes=roadEnabled?(Array.isArray(info.routeModes)?info.routeModes.filter(x=>['car','motorcycle'].includes(x)):['car']):[];roadCoverage=typeof info.coverage==='string'?info.coverage.slice(0,100):'';roadDate=typeof info.dataDate==='string'?info.dataDate.slice(0,10):'';renderJourney();});
 function setArt(id){if(!byStyle[id])return;clearTimeout(styleTimer);activeStyle=id;styleParams={};renderStyles();renderControls();layer.setArt(id,styleParams,language);scheduleFeatures();scheduleLink();}
 function currentHash(){const c=map.getCenter();return encodeView({lat:c.lat,lng:c.wrap().lng,zoom:map.getZoom(),style:activeStyle,params:styleParams,language,labels:labelsOn},byStyle[activeStyle]);}
 function scheduleLink(){clearTimeout(shareTimer);if(gps)return;shareTimer=setTimeout(()=>{if(!gps)history.replaceState(null,'','#'+currentHash());},140);}

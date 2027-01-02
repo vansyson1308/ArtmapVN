@@ -11,7 +11,7 @@ export function routeTime(seconds,lang){
  const minutes=Math.max(1,Math.ceil(seconds/60)),h=Math.floor(minutes/60),m=minutes%60;
  return lang==='vi'?(h?h+' giờ '+m+' phút':m+' phút'):(h?h+' h '+m+' min':m+' min');
 }
-export async function routeCapability(){try{const r=await fetch('/api/capabilities',{cache:'no-store'});if(!r.ok)return {route:false};const data=await r.json();return data.route===true?data:{route:false};}catch{return {route:false};}}
+export async function routeCapability(){try{const r=await fetch('/api/capabilities',{cache:'no-store'});if(!r.ok)return {route:false};const data=await r.json();return data&&typeof data==='object'?data:{route:false};}catch{return {route:false};}}
 export async function requestRoadRoute(stops,signal,mode='car'){
  const r=await fetch('/api/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stops:stops.map(p=>({lat:p.lat,lng:p.lng})),...(mode==='car'?{}:{mode})}),signal,cache:'no-store'});
  const data=await r.json();

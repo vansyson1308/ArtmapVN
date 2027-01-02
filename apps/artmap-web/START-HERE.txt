@@ -15,7 +15,7 @@ THỬ NGAY
 • Xuất tranh: đặt tên + dòng phụ, chọn khung vuông/dọc/ngang, giấy kem/than/trắng, 1×/2×.
 
 DỮ LIỆU & GIỚI HẠN
-Bản đồ vẽ từ dữ liệu địa lý OSM/Protomaps thật. Bản đồ nền cần Internet và nguồn tile được phép;
+Bản đồ vẽ từ dữ liệu địa lý OSM/Protomaps thật. Bản R12 dùng dữ liệu PMTiles cục bộ (xem cuối tệp); nguồn tile trực tuyến chỉ khi cấu hình có quyền;
 chỉ mục tìm kiếm 26.594 nút OSM vùng Việt Nam (snapshot 31/12/2026) lưu cục bộ.
 Nguồn mặc định là preview, không dành cho tải hàng loạt/công suất thương mại.
 Không có GPS chỉ đường trực tiếp, giao thông trực tiếp, Street View hoặc xác minh giờ mở cửa.
@@ -48,3 +48,11 @@ trình duyệt; dữ liệu tile theo khung nhìn gửi tới nhà cung cấp b�
 GPS giảm độ tin cậy hoặc lệch tuyến thì ngừng hiển thị chỉ dẫn; không tự tính lại.
 Chỉ đã kiểm tra bằng vị trí giả lập trên Chromium, chưa thử GPS ngoài đường.
 Không thao tác màn hình khi chạy xe. Dùng biển báo và quy định thực tế.
+
+R12 — DỮ LIỆU BẢN ĐỒ CỤC BỘ
+Bản mới không tự kết nối máy chủ tile preview. Cài gói bản đồ PMTiles vào thư mục data/
+(trong ArtmapVN, bên cạnh dist), rồi chạy lại app. Gói Hà Nội nhỏ (~31 MiB);
+gói Việt Nam đất liền và vùng lân cận tùy chọn (~889 MiB) có độ chi tiết tới zoom 15.
+Khi có dữ liệu địa phương, bản đồ và tranh không cần Internet. Tuyến xe máy vẫn cần
+router OSRM Hà Nội riêng (xem hướng dẫn trước); máy chủ đó chạy trên máy của anh.
+Không đảm bảo bản đồ phía ngoài khung dữ liệu đã cài. Xem OFFLINE-DATA.md.

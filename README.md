@@ -169,3 +169,5 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 **ArtmapVN R10:** address-first Hanoi search, optional separate motorcycle router, and manual route maneuver preview. See [run instructions](apps/artmap-web/START-HERE.txt) and [routing limits](apps/artmap-web/ROUTING.md). This is a local preview, not live GPS navigation.
 
 **ArtmapVN R11:** focused phone directions workspace with a large map, maneuver arrow, leg distance and compact controls. Optional secure-context GPS route-tracking beta has conservative uncertainty handling and no automatic rerouting; not physically road tested. [R11 QC](apps/artmap-web/R11-QC.md).
+
+**ArtmapVN R12:** local PMTiles basemap support, no automatic public tile-provider fallback. Download/install maps for the chosen geographic scope; details and licensing: [offline data](apps/artmap-web/OFFLINE-DATA.md).

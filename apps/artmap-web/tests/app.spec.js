@@ -388,3 +388,25 @@ test('motorcycle directions from verified address alias to mapped university gat
  await expect(page.locator('#planner-editing')).toBeVisible();
  expect(errors).toEqual([]);
 });
+
+test('installed offline map archives paint real Hanoi and Hội An without external browser requests',async({page})=>{
+ test.skip(!process.env.ARTMAP_OFFLINE_ARCHIVES,'requires genuine local map archives');
+ const external=[];
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(['http:','https:'].includes(u.protocol)&&!['localhost','127.0.0.1'].includes(u.hostname)){external.push(u.hostname);return r.abort();}
+  return r.continue();
+ });
+ await setup(page,{width:1000,height:720});
+ await waitPaint(page);
+ const cap=await page.request.get('/api/capabilities').then(r=>r.json());
+ expect(cap.tileSource.mode).toBe('offline');
+ await expect(page.locator('#source-link')).toContainText('Protomaps Basemap');
+ await page.locator('#search').fill('Hội An');
+ await page.locator('[data-result="hoian"]').click();
+ await waitPaint(page);
+ expect(await pixel(page)).not.toBe('');
+ await expect(page.locator('#place-name')).toHaveText('Hội An');
+ expect(external).toEqual([]);
+ await shot(page,'offline-hoian-watercolor.png');
+});
