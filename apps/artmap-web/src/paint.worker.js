@@ -4,6 +4,7 @@ import { brushAssets, recipeForLanguage } from './styles.js';
 import {FeatureQuery} from './feature-query.js';
 import fontUrl from './assets/OpenSans-Regular.ttf?url';
 import { tileUrl } from './tile-source.js';
+import {androidTiles,readAndroidTile} from './android-tiles.js';
 import { validTile, wrapTile } from './geo.js';
 
 const initPromise = init({module_or_path:wasmUrl});
@@ -46,7 +47,7 @@ function cached(map,key,load,max) {
 function mvt(z,x,y) {
   if(!validTile(z,x,y))return Promise.resolve(null);
   const wrapped=wrapTile(x,z),key=z+'/'+wrapped+'/'+y;
-  return cached(rawTiles,key,()=>limitedFetch(tileUrl(z,wrapped,y)),MAX_TILES);
+  return cached(rawTiles,key,()=>androidTiles()?readAndroidTile(z,wrapped,y):limitedFetch(tileUrl(z,wrapped,y)),MAX_TILES);
 }
 async function rendererFor(styleId,language) {
   const key=styleId==='atlas'?styleId+':'+language:styleId;

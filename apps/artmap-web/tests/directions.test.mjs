@@ -35,3 +35,8 @@ test('GPS ambiguous crossing yields uncertainty, never a jump',()=>{
  const r=updateProgress(shape,null,{coords:{latitude:21,longitude:105.001,accuracy:5},timestamp:1000},1000);
  assert.equal(r.status,'uncertain');
 });
+
+test('house number is not a substring of another house number',()=>{
+ const idx=buildAddressIndex({license:'ODbL-1.0',rows:[['node:1',21,105,'140 Hai Bà Trưng','address','point'],['node:2',21,105,'40 Hai Bà Trưng','address','point']]});
+ assert.deepEqual(searchAddresses('40 Hai Ba Trung',idx,{lat:21,lng:105}).map(x=>x.id),['addr:node:2']);
+});

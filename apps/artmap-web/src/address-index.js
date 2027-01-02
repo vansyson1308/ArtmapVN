@@ -1,7 +1,7 @@
 import {searchKey} from './gazetteer.js';
 import {distanceKm} from './feature-query.js';
 export function buildAddressIndex(data){
- if(data?.license!=='ODbL-1.0'||!Array.isArray(data.rows)||data.rows.length>50000)throw Error('Invalid address index');
+ if(data?.license!=='ODbL-1.0'||!Array.isArray(data.rows)||data.rows.length>100000)throw Error('Invalid address index');
  return data.rows.flatMap(r=>{
   if(!Array.isArray(r)||r.length!==6)return [];
   const [id,lat,lng,name,kind,accuracy]=r;
@@ -15,6 +15,7 @@ export function searchAddresses(query,index,center,limit=8){
  const hits=[];
  for(const p of index){
   const k=p.key;
+  if(/^\d+$/.test(tokens[0])&&p.kind==='address'&&k.split(' ',1)[0]!==tokens[0])continue;
   const rank=k===q?0:k.startsWith(q)?1:k.includes(q)?2:tokens.every(t=>(' '+k+' ').includes(' '+t+' '))?3:99;
   if(rank<99)hits.push({p,rank,distance:distanceKm(center,p)});
  }
