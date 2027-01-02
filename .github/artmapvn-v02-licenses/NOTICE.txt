@@ -1,0 +1,7 @@
+ArtmapVN 0.2.0 third-party and data notices
+© OpenStreetMap contributors — ODbL 1.0. Source: https://download.geofabrik.de/asia/vietnam/vietnam-270101.osm.pbf (2027-01-01T21:22:00Z). Derived national map and road graphs retain ODbL; source PBF provided separately for reproduction, not needed for use. https://www.openstreetmap.org/copyright
+Protomaps Basemap v4 (OSM and Natural Earth), https://docs.protomaps.com/basemaps/downloads
+Re:Earth Ezu and associated styles/brushes/fonts, notices from tested desktop package included here.
+Valhalla MIT, https://github.com/valhalla/valhalla (3.9.3 builder, 3.9.2 Android engine). Valhalla Mobile 0.6.6 MIT, https://github.com/Rallista/valhalla-mobile/releases/tag/0.6.6, MIT notice included. AndroidX WebKit, Kotlin, Moshi and runtime components are distributed under their respective licenses (including Apache License 2.0); Android SDK and runtime from official distribution. Native-library source and build: https://github.com/Rallista/valhalla-mobile/tree/d03c3f51925f9e0211013a6e90a69dd216654810 .
+OSRM 26.4.0 BSD-2-Clause and Node 24.24.0 official runtime first-run desktop archives include corresponding notices. See desktop package guide. 
+ArtmapVN app source and reproducible data processing at https://github.com/vansyson1308/ArtmapVN/tree/7ce2453f7e57086093668f45470991d1e2f0d20c.

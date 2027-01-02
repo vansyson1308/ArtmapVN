@@ -1,0 +1,117 @@
+{
+  "tag": "artmapvn-v0.2.0",
+  "title": "ArtmapVN 0.2.0 — Vietnam Offline Edition",
+  "map_sha": "1fbbd2ce7288b0ff0eba1c5e97132444b875bee46111c1f90e94c346fc9e734a",
+  "verified_runs": [
+    {
+      "id": 53334416203,
+      "sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4"
+    },
+    {
+      "id": 53334421925,
+      "sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4"
+    },
+    {
+      "id": 53335185889,
+      "sha": "a985b05eb38b2e30b51bf2ddd7f1970455d854ae"
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact_id": 18479899872,
+      "artifact_name": "ArtmapVN-Android-National-APK",
+      "run_id": 53335185889,
+      "run_sha": "a985b05eb38b2e30b51bf2ddd7f1970455d854ae",
+      "outer_sha": "06439ba82a060635262a3d8011241b7952d0e1bf9d6d9718521325c6b4dc8981",
+      "files": [
+        {
+          "member": "app-debug.apk",
+          "name": "ArtmapVN-Android-v0.2.0-beta.apk",
+          "kind": "apk"
+        }
+      ]
+    },
+    {
+      "artifact_id": 18478875458,
+      "artifact_name": "ArtmapVN-Android-National-Data",
+      "run_id": 53327916911,
+      "run_sha": "d94d9bc7f27046f356eea98ad1b0cc2136771ebd",
+      "outer_sha": "76db426c738c01044b4f3528c6c565f0f04ba2b67c3293cb79d22c7b8864d84a",
+      "files": [
+        {
+          "member": "ArtmapVN-Vietnam-Routes.tar",
+          "name": "ArtmapVN-Vietnam-Routes.tar",
+          "kind": "route"
+        },
+        {
+          "member": "manifest.json",
+          "name": "ArtmapVN-Android-Data-Manifest.json",
+          "kind": "manifest"
+        }
+      ]
+    },
+    {
+      "artifact_id": 18480133388,
+      "artifact_name": "ArtmapVN-Vietnam-Windows-Final",
+      "run_id": 53334416203,
+      "run_sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4",
+      "outer_sha": "a2e5da4039525177430e5d5c0da53bf24888c14c825c0594226af62454af54cd",
+      "files": [
+        {
+          "member": "ArtmapVN-Vietnam-Windows-Final.zip",
+          "name": "ArtmapVN-Vietnam-Windows-x64-v0.2.0.zip",
+          "kind": "desktop",
+          "sha": "918d3c784055e5ee0dfcec15c41883097a350f6543754d9d28ccf394fcdbfcba",
+          "source_sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4",
+          "source_tree": "6a683547e4a67f4eada5c2df3c8c2a6c9bd4d6ff"
+        }
+      ]
+    },
+    {
+      "artifact_id": 18479894755,
+      "artifact_name": "ArtmapVN-Vietnam-Linux-Final",
+      "run_id": 53334416203,
+      "run_sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4",
+      "outer_sha": "3f779a3c3bd8e75d3eda2b5cba402a42a752d34c15413d127253fbb6ed8d8d7c",
+      "files": [
+        {
+          "member": "ArtmapVN-Vietnam-Linux-Final.zip",
+          "name": "ArtmapVN-Vietnam-Linux-x64-v0.2.0.zip",
+          "kind": "desktop",
+          "sha": "659f9dec658ebc3e531e96303fee3e132d0a11c7bb223e01dbba7051817781ff",
+          "source_sha": "2b71d21212dcc5f81948c6c0fb95e16bd2cb3fd4",
+          "source_tree": "6a683547e4a67f4eada5c2df3c8c2a6c9bd4d6ff"
+        }
+      ]
+    },
+    {
+      "artifact_id": 18478102052,
+      "artifact_name": "ArtmapVN-Vietnam-Shared-Data",
+      "run_id": 53327383092,
+      "run_sha": "7f6b13af0466c93c027b9ae27dc3eb3c65b020e3",
+      "outer_sha": "fbddbe05aa9135d453407602f46efed9ebae7203552a17e1af15b3bdd6013db1",
+      "files": [
+        {
+          "member": "vietnam-mainland-20270101.pmtiles",
+          "name": "vietnam-mainland-20270101.pmtiles",
+          "kind": "map",
+          "sha": "1fbbd2ce7288b0ff0eba1c5e97132444b875bee46111c1f90e94c346fc9e734a"
+        },
+        {
+          "member": "vietnam-270101.osm.pbf",
+          "name": "vietnam-270101.osm.pbf",
+          "kind": "source",
+          "sha": "bbb05050d16ee7089fcc69a3f4e7b6259644da50eee3460f4d464d236d50f617"
+        }
+      ]
+    }
+  ],
+  "target": "7ce2453f7e57086093668f45470991d1e2f0d20c",
+  "tree": "730588c62752eef22d8c47e6dca20c62ff695780",
+  "extra_files": [
+    {
+      "name": "RELEASE-GUIDE-VI.md",
+      "source": ".github/ARTMAPVN-RELEASE-0.2.0.md"
+    }
+  ]
+}

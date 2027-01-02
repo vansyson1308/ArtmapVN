@@ -1,0 +1,26 @@
+name: Publish tested ArtmapVN 0.2.0
+on:
+  push:
+    branches: ['tam/release-artmapvn-v0.2.0']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-artmapvn-v0.2.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact tested packages, publish draft then anonymously verify each download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python .github/artmapvn-release-0.2.0.py
