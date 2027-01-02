@@ -11,17 +11,17 @@ export function nativeRoute(stops,signal,mode){
  if(signal?.aborted)return Promise.reject(new DOMException('Cancelled','AbortError'));
  return new Promise((resolve,reject)=>{
   const id=String(++sequence);
-  const onAbort=()=>finish(new DOMException('Cancelled','AbortError'));
+  const onAbort=()=>{try{window.ArtmapAndroid.cancelRoute?.();}catch{}finish(new DOMException('Cancelled','AbortError'));};
   const finish=(error,raw)=>{
    clearTimeout(timer);signal?.removeEventListener('abort',onAbort);pending.delete(id);
    if(error){reject(error);return;}
    // Native OSRM-compatible Valhalla responses must pass the same geometry and step gates as desktop.
    if(raw?.routes?.[0]?.legs?.some(leg=>leg.steps?.some(step=>step.driving_side!=='right'))){reject(new Error('InvalidRoute'));return;}
    const result=parseRoute(raw,safe.length,mode);
-   if(result.status!==200){reject(new Error(raw?.code==='NoRoute'||typeof raw?.code==='number'?'NoRoute':result.data.code));return;}
+   if(result.status!==200){reject(new Error(raw?.code==='NoRoute'||typeof raw?.code==='number'?'NoRoute':raw?.code==='Unavailable'?'Unavailable':result.data.code));return;}
    resolve(result.data);
   };
-  const timer=setTimeout(()=>finish(new Error('Unavailable')),45000);
+  const timer=setTimeout(()=>{try{window.ArtmapAndroid.cancelRoute?.();}catch{}finish(new Error('Unavailable'));},100000);
   pending.set(id,{finish});signal?.addEventListener('abort',onAbort,{once:true});
   try{window.ArtmapAndroid.route(id,JSON.stringify({stops:safe,mode}));}catch(e){finish(e);}
  });
