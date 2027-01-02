@@ -67,3 +67,6 @@ The release candidate includes locally served search, seven renderer styles, pri
 
 ### R10 — address-first directions
 Vietnamese local lookup now includes 26,941 Hanoi addresses and public institutions; select a destination, enter an origin, choose a configured vehicle mode, and calculate a real route. A separate optional motorcycle graph provides ordered OSRM maneuvers in a manual preview. See ROUTING.md, START-HERE.txt, and R10-QC.md. No GPS tracking, automatic rerouting, live traffic, or on-road verification.
+
+### R11 — mobile directions as a dedicated experience
+On a phone-width screen, successful route calculation opens a map-first view with a large clear path, large maneuver arrow and road name, leg distance, next maneuver, and compact summary/control sheet. Manual preview remains available without geolocation; a separate explicitly enabled GPS tracking beta estimates progress against the already computed road geometry, rejects uncertain/stale/off-route fixes, and never automatically reroutes. No physical GPS/device/road validation yet.

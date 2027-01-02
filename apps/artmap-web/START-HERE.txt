@@ -36,3 +36,15 @@ Tìm Đại học Giao thông vận tải, chọn cổng (3 Cầu Giấy), bấm
 40 Hai Bà Trưng, chọn Naforimex, Xe máy, Tìm đường. Chọn Bắt đầu xem chỉ dẫn.
 Đây là mô phỏng từng bước trên tuyến OSM đã tính, KHÔNG theo dõi GPS trực tiếp.
 Tuyến chỉ trong phạm vi dữ liệu, điểm 40 Hai Bà Trưng xấp xỉ tâm tòa nhà.
+
+R11 — GIAO DIỆN CHỈ ĐƯỜNG ĐIỆN THOẠI
+Sau khi tìm tuyến, ở khung dưới 760 px, app tự chuyển đến màn hình bản đồ lớn:
+đích đến, thời gian ước tính, quãng đường và nút Xem chỉ đường/Các bước.
+Trong Xem chỉ đường, mũi tên lớn, tên đường, số mét, lượt rẽ tiếp theo;
+Trước/Tiếp là xem trước thủ công, Toàn tuyến trở về tổng quan, Sửa tuyến để nhập lại.
+Nút GPS theo tuyến (thử nghiệm) là tùy chọn riêng, cần cấp quyền rõ ràng
+và môi trường bảo mật (HTTPS hoặc localhost). Vị trí GPS xử lý trong bộ nhớ
+trình duyệt; dữ liệu tile theo khung nhìn gửi tới nhà cung cấp bản đồ.
+GPS giảm độ tin cậy hoặc lệch tuyến thì ngừng hiển thị chỉ dẫn; không tự tính lại.
+Chỉ đã kiểm tra bằng vị trí giả lập trên Chromium, chưa thử GPS ngoài đường.
+Không thao tác màn hình khi chạy xe. Dùng biển báo và quy định thực tế.

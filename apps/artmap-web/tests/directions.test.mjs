@@ -13,3 +13,25 @@ test('address search uses normalized full tokens and licensed source rows',()=>{
  const index=buildAddressIndex(data);const hits=searchAddresses('40 hai ba trung',index,{lat:21,lng:105});
  assert.equal(hits[0].vi,'40 Hai Bà Trưng');assert.equal(hits[0].accuracy,'alias-centroid');
 });
+
+import {prepareProgress,updateProgress} from '../src/gps-progress.js';
+test('GPS route progress requires a fresh accurate fix near the planned start',()=>{
+ const route={geometry:[[21,105],[21,105.001],[21.001,105.001],[21.001,105.002]],steps:[{lat:21,lng:105,distanceMeters:104},{lat:21,lng:105.001,distanceMeters:111},{lat:21.001,lng:105.001,distanceMeters:104},{lat:21.001,lng:105.002,distanceMeters:0}]};
+ const shape=prepareProgress(route);assert.ok(shape);
+ const fix=(lat,lng,t,accuracy=5)=>({coords:{latitude:lat,longitude:lng,accuracy},timestamp:t});
+ let r=updateProgress(shape,null,fix(21,105,1000),1000);assert.equal(r.status,'matched');assert.equal(r.next,1);assert.ok(r.remaining>100);
+ r=updateProgress(shape,r.progress,fix(21,105.0008,5000),5000);assert.equal(r.status,'matched');assert.equal(r.next,1);assert.ok(r.remaining<25);
+ r=updateProgress(shape,r.progress,fix(21.0003,105.001,9000),9000);assert.equal(r.status,'matched');assert.equal(r.next,2);
+ const prev=r.progress;
+ assert.equal(updateProgress(shape,prev,fix(21.01,105.02,10000),10000).status,'offroute');
+ assert.equal(updateProgress(shape,prev,fix(21,105.001,10000,90),10000).status,'uncertain');
+ assert.equal(updateProgress(shape,prev,fix(21,105.001,10000),30000).status,'uncertain');
+ assert.equal(updateProgress(shape,null,fix(21.001,105.002,10000),10000).status,'uncertain');
+ r=updateProgress(shape,prev,fix(21.001,105.002,20000),20000);assert.equal(r.status,'arrived');
+});
+test('GPS ambiguous crossing yields uncertainty, never a jump',()=>{
+ const route={geometry:[[21,105],[21,105.003],[21.003,105.003],[21,105.001],[20.999,105.001]],steps:[{lat:21,lng:105,distanceMeters:900},{lat:20.999,lng:105.001,distanceMeters:0}]};
+ const shape=prepareProgress(route);assert.ok(shape);
+ const r=updateProgress(shape,null,{coords:{latitude:21,longitude:105.001,accuracy:5},timestamp:1000},1000);
+ assert.equal(r.status,'uncertain');
+});
