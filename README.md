@@ -1,4 +1,23 @@
-# ezu
+# ArtmapVN
+
+**Bản đồ nghệ thuật tương tác · Artistic map studio**
+
+ArtmapVN adds a Vietnamese-first web product on top of the ezu rendering engine. Explore real geography, switch between watercolor, graphite, risograph, stained glass, Vietnam-inspired lacquer and ink wash, and a labeled atlas; customize palette parameters, search 26,594 named OSM points in a Vietnam snapshot, discover real visible places and points of interest, toggle Vietnamese/English names, save places locally, share validated artistic settings and export a map artwork as PNG.
+
+**Run the application:** Node.js 24.5+, then:
+
+```sh
+cd apps/artmap-web
+npm ci
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:4173. See [ArtmapVN application guide](apps/artmap-web/README.md) for architecture, data attribution, usage, tests and limitations. The preview uses a limited, configurable upstream tile source; it is not a live traffic/business directory service; optional private OSRM estimates require a configured graph.
+
+---
+
+# ezu (upstream engine)
 
 [![Crates.io](https://img.shields.io/crates/v/ezu.svg)](https://crates.io/crates/ezu)
 [![docs.rs](https://img.shields.io/docsrs/ezu)](https://docs.rs/ezu)
@@ -146,3 +165,11 @@ Bugs and design questions are both welcome as
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 [MIT license](LICENSE-MIT) at your option.
+
+**ArtmapVN R10:** address-first Hanoi search, optional separate motorcycle router, and manual route maneuver preview. See [run instructions](apps/artmap-web/START-HERE.txt) and [routing limits](apps/artmap-web/ROUTING.md). This is a local preview, not live GPS navigation.
+
+**ArtmapVN R11:** focused phone directions workspace with a large map, maneuver arrow, leg distance and compact controls. Optional secure-context GPS route-tracking beta has conservative uncertainty handling and no automatic rerouting; not physically road tested. [R11 QC](apps/artmap-web/R11-QC.md).
+
+**ArtmapVN R12:** local PMTiles basemap support, no automatic public tile-provider fallback. Download/install maps for the chosen geographic scope; details and licensing: [offline data](apps/artmap-web/OFFLINE-DATA.md).
+
+**ArtmapVN R13 release candidate:** one-click local Hanoi edition with offline map and motorcycle router data; [portable launcher](apps/artmap-web/RELEASE-START.md). First-run official runtime downloads, no hosted tile API or account needed. Public release only after actual candidate QA.

@@ -1,0 +1,44 @@
+ARTMAPVN — THẾ GIỚI QUA NÉT VẼ
+Hanoi Offline Edition · Bản đồ nghệ thuật & chỉ đường xe máy
+
+MỞ APP (đúng gói cho hệ điều hành)
+1. Giải nén TOÀN BỘ ZIP ra một thư mục ghi được. Mở thư mục ArtmapVN.
+2. Windows x64: nhấp đúp START-ARTMAPVN.cmd.
+   Linux x86_64: mở Terminal trong thư mục rồi chạy sh START-ARTMAPVN.sh.
+3. Lần đầu cần mạng tải Node.js và OSRM chính thức có kiểm tra SHA-256.
+   Sau đó app chạy cục bộ, không cần tài khoản, API key hay npm install.
+4. Trình duyệt tự mở bản đồ. Giữ cửa sổ chạy; Ctrl+C để thoát.
+
+THỬ ĐI ĐƯỜNG
+• Gõ "Đại học Giao thông vận tải", chọn cổng 3 Cầu Giấy → Chỉ đường.
+• Nhập "40 Hai Bà Trưng", chọn Tòa nhà Naforimex → Xe máy → Tìm đường.
+• Ở giao diện hẹp, nhấn Xem chỉ đường: mũi tên, tên đường, số mét, lượt rẽ.
+  Trước/Tiếp là xem trước theo tuyến đã tính, KHÔNG phải GPS trực tiếp.
+• GPS theo tuyến là beta, chỉ bật nếu cấp quyền. Chưa thử GPS ngoài đường.
+
+VẼ NÊN THÀNH PHỐ
+• Mở Nét vẽ: chọn Sơn mài, Mực tàu, Màu nước, Nét chì, In riso, Kính màu, Atlas.
+• Đổi màu sắc và vân giấy; bật tắt nhãn; lưu địa điểm hoặc hành trình.
+• Xuất tranh PNG: tự đặt tên, chọn khung dọc/vuông/ngang và độ phân giải 2×.
+
+PHẠM VI & AN TOÀN
+• Bản đồ và định tuyến xe máy trung tâm Hà Nội, dữ liệu OSM/Protomaps cục bộ.
+  Không cần mạng sau khi hai runtime đã được tải. Không tải tile preview.
+• Chỉ là ứng dụng desktop chạy trong trình duyệt; không phải APK/iOS.
+• Không có giao thông trực tiếp, Street View, tự định tuyến lại hay dẫn đường
+  bằng giọng nói. Tuyến và thời gian là ước tính từ dữ liệu đường, chưa kiểm
+  chứng ngoài thực địa. Tuân theo biển báo; không thao tác khi đang chạy xe.
+• Ngoài vùng bản đồ đã cài, dữ liệu có thể không hiển thị. Gói bản đồ rộng hơn
+  không tự mở rộng phạm vi tuyến đường.
+
+Nếu gặp lỗi runtime/Visual C++/thư viện Linux, mở RELEASE-START.md.
+Tệp BUILD.json và SHA256SUMS xác định chính xác phiên bản và checksum.
+Nguồn dữ liệu, giấy phép và ghi công: OFFLINE-DATA.md, router/README.md, licenses/.
+
+ENGLISH
+Extract the complete ZIP for your OS. Windows x64: double-click
+START-ARTMAPVN.cmd. Linux x86_64: run sh START-ARTMAPVN.sh.
+First launch downloads pinned official Node/OSRM runtimes; afterwards local.
+Hanoi offline basemap and central Hanoi motorcycle routing only.
+Manual maneuver preview; GPS tracking is experimental and not road-tested.
+Not an APK. See RELEASE-START.md for system prerequisites and troubleshooting.

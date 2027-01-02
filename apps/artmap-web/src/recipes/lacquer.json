@@ -1,0 +1,211 @@
+{
+  "name": "artmapvn-lacquer",
+  "version": "1",
+  "params": {
+    "earth": {
+      "type": "color",
+      "default": "#7d2d27",
+      "description": "Vermilion lacquer land."
+    },
+    "water": {
+      "type": "color",
+      "default": "#153c3b",
+      "description": "Deep jade water."
+    },
+    "gold": {
+      "type": "color",
+      "default": "#e4c27d",
+      "description": "Gold leaf road inlay."
+    },
+    "patina": {
+      "type": "number",
+      "default": 0.22,
+      "min": 0,
+      "max": 0.5,
+      "description": "Subtle natural uneven patina."
+    }
+  },
+  "sources": {
+    "basemap": {
+      "type": "mvt",
+      "url": "https://papers.reearth.land/protomaps/tilejson.json"
+    }
+  },
+  "nodes": {
+    "earth_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "earth"
+    },
+    "water_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "water"
+    },
+    "park_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "landuse",
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "park",
+            "forest",
+            "wood",
+            "garden",
+            "grass",
+            "cemetery",
+            "scrub"
+          ]
+        ]
+      ]
+    },
+    "building_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "buildings",
+      "min-zoom": 14
+    },
+    "minor_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "roads",
+      "min-zoom-field": "min_zoom",
+      "min-zoom": 13,
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "minor_road"
+          ]
+        ]
+      ]
+    },
+    "major_f": {
+      "op": "features",
+      "source": "basemap",
+      "layer": "roads",
+      "min-zoom-field": "min_zoom",
+      "filter-expr": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "major_road",
+            "highway"
+          ]
+        ]
+      ]
+    },
+    "ground": {
+      "op": "solid",
+      "color": "$water"
+    },
+    "land": {
+      "op": "fill-solid",
+      "features": "@earth_f",
+      "fill": "$earth"
+    },
+    "parks": {
+      "op": "fill-solid",
+      "features": "@park_f",
+      "fill": "#552b26"
+    },
+    "buildings": {
+      "op": "fill-solid",
+      "features": "@building_f",
+      "fill": "#ae5940",
+      "fill-alpha": 0.6
+    },
+    "water": {
+      "op": "fill-solid",
+      "features": "@water_f",
+      "fill": "$water"
+    },
+    "base": {
+      "op": "stack",
+      "layers": [
+        "@ground",
+        "@land",
+        "@parks",
+        "@buildings",
+        "@water"
+      ]
+    },
+    "grain": {
+      "op": "noise",
+      "type": "value",
+      "scale-px": 2.0,
+      "octaves": 3,
+      "lacunarity": 2.0,
+      "gain": 0.5,
+      "low-color": "#21151600",
+      "high-color": "#edb66c",
+      "opacity": "$patina",
+      "anchor": "world"
+    },
+    "mottling": {
+      "op": "noise",
+      "type": "value",
+      "scale-px": 91,
+      "octaves": 3,
+      "lacunarity": 2.0,
+      "gain": 0.5,
+      "low-color": "#00000000",
+      "high-color": "#291b22",
+      "opacity": 0.38,
+      "anchor": "world"
+    },
+    "minor": {
+      "op": "stroke",
+      "features": "@minor_f",
+      "color": "$gold",
+      "width-px": 0.75,
+      "cap": "round",
+      "join": "round"
+    },
+    "major_base": {
+      "op": "stroke",
+      "features": "@major_f",
+      "color": "#271819",
+      "width-px": 3.4,
+      "cap": "round",
+      "join": "round"
+    },
+    "major": {
+      "op": "stroke",
+      "features": "@major_f",
+      "color": "$gold",
+      "width-px": 1.6,
+      "cap": "round",
+      "join": "round"
+    },
+    "out": {
+      "op": "stack",
+      "layers": [
+        "@base",
+        "@grain",
+        "@mottling",
+        "@minor",
+        "@major_base",
+        "@major"
+      ]
+    }
+  },
+  "output": "@out"
+}

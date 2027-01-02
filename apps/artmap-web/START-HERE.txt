@@ -1,0 +1,69 @@
+ARTMAPVN — THẾ GIỚI QUA NÉT VẼ
+BẢN WEB LOCAL • Tiếng Việt / English
+
+1. Giải nén toàn bộ ZIP vào một thư mục riêng.
+2. Cài Node.js 24.5 trở lên (khuyến nghị 24 LTS mới nhất từ https://nodejs.org/).
+3. Windows: mở start-artmap.cmd. Linux/macOS: mở terminal trong thư mục rồi chạy sh start-artmap.sh.
+4. Mở http://127.0.0.1:4173 nếu trình duyệt chưa tự mở. Giữ cửa sổ terminal đang chạy.
+Không cần npm install, không cần API key, không cần tài khoản.
+
+THỬ NGAY
+• Khám phá Hà Nội, Hội An, Huế; tìm "con son kiep bac" hoặc "dien bien phu".
+• Nét vẽ: chọn Sơn mài, Mực tàu, Màu nước, Nét chì, In riso, Kính màu hoặc Atlas.
+• Điều chỉnh màu/vân giấy. Nút Aa bật/tắt nhãn ở bản đồ nghệ thuật.
+• Chạm địa danh, lưu điểm; thêm các điểm vào Hành trình và xem khoảng cách đường chim bay.
+• Xuất tranh: đặt tên + dòng phụ, chọn khung vuông/dọc/ngang, giấy kem/than/trắng, 1×/2×.
+
+DỮ LIỆU & GIỚI HẠN
+Bản đồ vẽ từ dữ liệu địa lý OSM/Protomaps thật. Bản R12 dùng dữ liệu PMTiles cục bộ (xem cuối tệp); nguồn tile trực tuyến chỉ khi cấu hình có quyền;
+chỉ mục tìm kiếm 26.594 nút OSM vùng Việt Nam (snapshot 31/12/2026) lưu cục bộ.
+Nguồn mặc định là preview, không dành cho tải hàng loạt/công suất thương mại.
+Không có GPS chỉ đường trực tiếp, giao thông trực tiếp, Street View hoặc xác minh giờ mở cửa.
+Hành trình mặc định chỉ đo đường chim bay. Tuyến ô tô thật cần router OSRM riêng đã cấu hình.
+Gói Hanoi-Router tùy chọn có dữ liệu trung tâm Hà Nội, không phải toàn Việt Nam.
+Xem ROUTING.md và README.md. Windows/macOS chưa chạy thực tế trong VM Linux;
+web đã kiểm tra ở Chromium desktop và viewport mobile, không phải thiết bị thật.
+
+Nếu không mở được: kiểm tra node --version, mở terminal từ thư mục đã giải nén và chạy
+node --use-env-proxy server.mjs
+Nếu bản đồ không tải, bấm Thử lại, kiểm tra mạng/nhà cung cấp. Tác phẩm không giả lập địa lý.
+
+ĐƯỜNG XE MÁY (R10 • HÀ NỘI TRUNG TÂM)
+Giải nén riêng ArtmapVN-Hanoi-Motorcycle.zip, chạy START-ROUTER.cmd (Windows)
+hoặc sh START-ROUTER.sh (Linux x86_64). Lần đầu tải OSRM chính thức; không tắt cửa sổ router.
+Trong thư mục ArtmapVN, chạy start-artmap-motorcycle.cmd hoặc sh start-artmap-motorcycle.sh.
+Tìm Đại học Giao thông vận tải, chọn cổng (3 Cầu Giấy), bấm Chỉ đường, nhập
+40 Hai Bà Trưng, chọn Naforimex, Xe máy, Tìm đường. Chọn Bắt đầu xem chỉ dẫn.
+Đây là mô phỏng từng bước trên tuyến OSM đã tính, KHÔNG theo dõi GPS trực tiếp.
+Tuyến chỉ trong phạm vi dữ liệu, điểm 40 Hai Bà Trưng xấp xỉ tâm tòa nhà.
+
+R11 — GIAO DIỆN CHỈ ĐƯỜNG ĐIỆN THOẠI
+Sau khi tìm tuyến, ở khung dưới 760 px, app tự chuyển đến màn hình bản đồ lớn:
+đích đến, thời gian ước tính, quãng đường và nút Xem chỉ đường/Các bước.
+Trong Xem chỉ đường, mũi tên lớn, tên đường, số mét, lượt rẽ tiếp theo;
+Trước/Tiếp là xem trước thủ công, Toàn tuyến trở về tổng quan, Sửa tuyến để nhập lại.
+Nút GPS theo tuyến (thử nghiệm) là tùy chọn riêng, cần cấp quyền rõ ràng
+và môi trường bảo mật (HTTPS hoặc localhost). Vị trí GPS xử lý trong bộ nhớ
+trình duyệt; dữ liệu tile theo khung nhìn gửi tới nhà cung cấp bản đồ.
+GPS giảm độ tin cậy hoặc lệch tuyến thì ngừng hiển thị chỉ dẫn; không tự tính lại.
+Chỉ đã kiểm tra bằng vị trí giả lập trên Chromium, chưa thử GPS ngoài đường.
+Không thao tác màn hình khi chạy xe. Dùng biển báo và quy định thực tế.
+
+R12 — DỮ LIỆU BẢN ĐỒ CỤC BỘ
+Bản mới không tự kết nối máy chủ tile preview. Cài gói bản đồ PMTiles vào thư mục data/
+(trong ArtmapVN, bên cạnh dist), rồi chạy lại app. Gói Hà Nội nhỏ (~31 MiB);
+gói Việt Nam đất liền và vùng lân cận tùy chọn (~889 MiB) có độ chi tiết tới zoom 15.
+Khi có dữ liệu địa phương, bản đồ và tranh không cần Internet. Tuyến xe máy vẫn cần
+router OSRM Hà Nội riêng (xem hướng dẫn trước); máy chủ đó chạy trên máy của anh.
+Không đảm bảo bản đồ phía ngoài khung dữ liệu đã cài. Xem OFFLINE-DATA.md.
+
+R13 — BẢN TẢI VỀ TÍCH HỢP (HÀ NỘI)
+Nếu ZIP có START-ARTMAPVN.cmd và START-ARTMAPVN.sh, đó là gói app + bản đồ + router.
+Windows x64: giải nén rồi bấm START-ARTMAPVN.cmd. Linux x64: sh START-ARTMAPVN.sh.
+Lần đầu tải hai runtime chính thức, kiểm tra SHA-256; những lần sau chạy từ cache,
+bản đồ và định tuyến đã lưu không cần mạng. Không cần cài Node hoặc npm riêng.
+Giữ cửa sổ chạy; Ctrl+C dừng hai tiến trình của app. Nếu máy thiếu Visual C++
+Redistributable hoặc thư viện OSRM hệ thống, xem RELEASE-START.md.
+Đây là bản desktop/browser cục bộ, không phải APK/ứng dụng iOS, định tuyến trung tâm Hà Nội.
+
+Choose the ZIP matching your OS (Windows x64 or Linux x86_64). The motorcycle router graph is generated natively for each platform. The map data and route source snapshot are the same; do not interchange the binary graphs.

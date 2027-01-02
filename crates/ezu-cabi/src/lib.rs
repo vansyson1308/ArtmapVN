@@ -246,17 +246,10 @@ unsafe fn reply_json(out_ptr: u32, out_len: u32, json: String) -> i64 {
 
 // --- lifecycle -------------------------------------------------------------
 
-/// The standard reactor entry point: run the life-before-main constructors,
-/// which is where `inventory::submit!` registers every node op.
-///
-/// `build.rs` pins this module to the reactor shape, so nothing runs the
-/// constructors on its own and a host that skips this gets an empty
-/// registry — `ezu_op_count() == 0` and "unknown op" for every style. A
-/// WASI host calls `_initialize` on instantiation; one that does not may
-/// call the exported `__wasm_call_ctors` instead. Either, or both, is fine:
-/// `inventory` guards each submission with an `AtomicBool` on wasm, so
-/// running the constructors twice registers nothing twice.
-#[cfg(target_os = "wasi")]
+/// Older Rust WASI cdylibs do not link a reactor startup object. Run the
+/// constructors here only when the compiler probe found no reactor CRT.
+/// Newer Rust provides this symbol; the build script exports that one.
+#[cfg(all(target_os = "wasi", not(ezu_wasi_crt_initialize)))]
 #[unsafe(no_mangle)]
 pub extern "C" fn _initialize() {
     unsafe extern "C" {
