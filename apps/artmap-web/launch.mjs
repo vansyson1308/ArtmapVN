@@ -64,7 +64,7 @@ async function main(){
  const probe='/route/v1/driving/105.851647,21.024789;105.803054,21.028853?overview=false&steps=false';
  await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>5900&&r.routes[0].distance<6300;});
  const env={...process.env,HOST:'127.0.0.1',PORT:String(port),ARTMAP_MOTORCYCLE_ROUTE_BASE:'http://127.0.0.1:'+routerPort,ARTMAP_ROUTE_COVERAGE:'Hanoi central region',ARTMAP_ROUTE_DATA_DATE:'2026-12-31',ARTMAP_PREVIEW_TILES:'0'};
- for(const key of ['ARTMAP_ROUTE_BASE','ARTMAP_TILE_TEMPLATE','ARTMAP_OFFLINE_ARCHIVES','ARTMAP_OPEN_BROWSER','NODE_OPTIONS','HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'])delete env[key];
+ for(const key of ['ARTMAP_ROUTE_BASE','ARTMAP_TILE_TEMPLATE','ARTMAP_OFFLINE_ARCHIVES','ARTMAP_OPEN_BROWSER','ARTMAP_ALLOWED_HOSTS','NODE_OPTIONS','HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'])delete env[key];
  const appState=start(process.execPath,[path.join(root,'server.mjs')],env);
  await ready(appState,port,'/api/capabilities',b=>{const d=JSON.parse(b);return d.routeModes?.includes('motorcycle')&&d.tileSource?.mode==='offline';});
  const url='http://127.0.0.1:'+port;console.log('ARTMAPVN_READY '+url);

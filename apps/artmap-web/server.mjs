@@ -28,7 +28,7 @@ function upstream(template,tile){
  return url;
 }
 function respond(res,status,body,type='text/plain; charset=utf-8',extra={}){
- res.writeHead(status,{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',...extra});res.end(body);
+ res.writeHead(status,{'Content-Type':type,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Permissions-Policy':'geolocation=(self)','Cache-Control':'no-store',...extra});res.end(body);
 }
 export function makeGateway({template=TEMPLATE,fetcher=fetch,maxConcurrent=4}={}){
  const cache=new Map(),inFlight=new Map(),queue=[];let active=0,bytes=0;
@@ -55,10 +55,18 @@ export function makeGateway({template=TEMPLATE,fetcher=fetch,maxConcurrent=4}={}
  }
  return {info:{mode:template===PREVIEW_TEMPLATE?'preview':'custom'},fetchTile,stats:()=>({tiles:cache.size,bytes,inFlight:inFlight.size,queued:queue.length})};
 }
-export function createServer({gateway=makeGateway(),router=makeRouter(),staticRoot=root}={}){
+const LOCAL_HOSTS=['127.0.0.1','localhost','[::1]'];
+function hostAllowed(header,allowed){
+ if(typeof header!=='string'||!/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::[0-9]{1,5})?$/i.test(header))return false;
+ try{return allowed.has(new URL('http://'+header).hostname.toLowerCase());}catch{return false;}
+}
+export function createServer({gateway=makeGateway(),router=makeRouter(),staticRoot=root,allowedHosts=LOCAL_HOSTS}={}){
+ const allowed=new Set(allowedHosts.map(s=>String(s).toLowerCase()));
  const json=(res,status,data)=>respond(res,status,JSON.stringify(data),'application/json; charset=utf-8');
 
  return http.createServer(async(req,res)=>{
+  // Protect a loopback service against hostile Host headers / DNS rebinding.
+  if(!hostAllowed(req.headers.host,allowed))return respond(res,403,'Unrecognized host');
   let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{return respond(res,400,'Invalid URL');}
   if(p==='/api/capabilities'){
    if(req.method!=='GET')return json(res,405,{code:'MethodNotAllowed'});
@@ -104,7 +112,8 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  if(filenames.length){const {makeOfflineGateway}=await import('./offline-tiles.mjs');gateway=await makeOfflineGateway(filenames);console.log('Local PMTiles:',gateway.info.archives.map(a=>a.name).join(', '));}
  else if(process.env.ARTMAP_TILE_TEMPLATE||process.env.ARTMAP_PREVIEW_TILES==='1')gateway=makeGateway();
  else gateway={info:{mode:'none'},fetchTile:async()=>({status:404,body:Buffer.from('Install local PMTiles map data or configure an authorized tile source')})};
- const server=createServer({gateway});
+ const allowedHosts=[...LOCAL_HOSTS,...(process.env.ARTMAP_ALLOWED_HOSTS||'').split(',').map(s=>s.trim()).filter(Boolean)];
+ const server=createServer({gateway,allowedHosts});
  server.on('close',()=>gateway.close?.());
  server.on('error',error=>{console.error('ArtmapVN could not start:',error.message);process.exitCode=1;});
  server.listen(port,host,()=>{

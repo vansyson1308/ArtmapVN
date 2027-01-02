@@ -18,3 +18,20 @@ test('gateway deduplicates, caches and bounds concurrent fetches; propagates sou
  assert.equal(total,3);assert.equal(peak,2);assert.equal(r[0].status,200);assert.equal((await gateway.fetchTile(a)).status,200);assert.equal(total,3);
  assert.equal((await gateway.fetchTile(parseTile('/api/tiles/2/3/3.mvt'))).status,429);assert.equal(gateway.stats().tiles,3);
 });
+
+import http from 'node:http';
+import {createServer} from '../server.mjs';
+test('local app rejects DNS-rebinding Host and frames, permits normal loopback',async()=>{
+ const server=createServer({gateway:{info:{mode:'none'},fetchTile:async()=>({status:404,body:Buffer.from('No data')})}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  const port=server.address().port;
+  async function get(host){return await new Promise((resolve,reject)=>{
+    const req=http.get({hostname:'127.0.0.1',port,path:'/api/capabilities',headers:{Host:host}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',reject);
+  });}
+  assert.equal((await get('attacker.example:'+port)).status,403);
+  assert.equal((await get('localhost:'+port)).status,200);
+  const allowed=await get('127.0.0.1:'+port);assert.equal(allowed.status,200);
+  assert.equal(allowed.headers['x-frame-options'],'DENY');assert.equal(allowed.headers['cross-origin-resource-policy'],'same-origin');
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});
