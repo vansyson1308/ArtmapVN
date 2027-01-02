@@ -4,9 +4,11 @@ import { brushAssets, recipeForLanguage } from './styles.js';
 import {FeatureQuery} from './feature-query.js';
 import fontUrl from './assets/OpenSans-Regular.ttf?url';
 import { tileUrl } from './tile-source.js';
+import {androidTiles,readAndroidTile} from './android-tiles.js';
+import {acceptAndroidAsset,androidAssetBytes} from './android-asset-fetch.js';
 import { validTile, wrapTile } from './geo.js';
 
-const initPromise = init({module_or_path:wasmUrl});
+const initPromise = (async()=>init({module_or_path:androidTiles()?await androidAssetBytes(wasmUrl):wasmUrl}))();
 const renderers = new Map();
 const rawTiles = new Map();
 const assetBytes = new Map();
@@ -18,6 +20,7 @@ const MAX_REQUESTS=4;
 const MAX_TILES=128;
 
 function limitedFetch(url) {
+  if(androidTiles())return androidAssetBytes(url);
   return new Promise((resolve,reject)=>{
     queue.push(async()=>{
       try {
@@ -46,7 +49,7 @@ function cached(map,key,load,max) {
 function mvt(z,x,y) {
   if(!validTile(z,x,y))return Promise.resolve(null);
   const wrapped=wrapTile(x,z),key=z+'/'+wrapped+'/'+y;
-  return cached(rawTiles,key,()=>limitedFetch(tileUrl(z,wrapped,y)),MAX_TILES);
+  return cached(rawTiles,key,()=>androidTiles()?readAndroidTile(z,wrapped,y):limitedFetch(tileUrl(z,wrapped,y)),MAX_TILES);
 }
 async function rendererFor(styleId,language) {
   const key=styleId==='atlas'?styleId+':'+language:styleId;
@@ -104,6 +107,7 @@ async function render(job) {
   return {rgba:copy.buffer,side:Math.round(256*pixelRatio),empty:!center,renderMs,features,featureError};
 }
 self.onmessage=async({data})=>{
+  if(acceptAndroidAsset(data))return;
   const {id,job}=data;
   try{const result=await render(job);self.postMessage({id,...result},[result.rgba]);}
   catch(e){self.postMessage({id,error:String(e?.message??e)});}

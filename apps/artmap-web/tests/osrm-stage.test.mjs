@@ -38,3 +38,25 @@ test('session stage verifies graph data, copies executable and rejects mismatche
   await assert.rejects(prepareRouterStage({root:original,router,graph,tempBase:original}),/ASCII-only/);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('national staging uses only the selected graph basename and verifies national members',async()=>{
+ const base=await mkdtemp(path.join(os.tmpdir(),'artmap-national-stage-test-'));
+ try{
+  const root=path.join(base,'National');await mkdir(path.join(root,'router','data'),{recursive:true});
+  const router=path.join(root,'osrm-routed.exe'),graph='router/data/vietnam-motorcycle.osrm';
+  await writeFile(router,'runtime fixture');
+  const lines=[];
+  for(const suffix of ['mldgr','geometry','cell_metrics']){
+   const name='vietnam-motorcycle.osrm.'+suffix;
+   await writeFile(path.join(root,'router','data',name),suffix);lines.push(sha(suffix)+'  data/'+name);
+  }
+  // The selected graph does not import another graph with the same suffix.
+  lines.push(sha('wrong graph')+'  data/hanoi-motorcycle.osrm.geometry');
+  await writeFile(path.join(root,'router','SHA256SUMS'),lines.join('\n')+'\n');
+  const stage=await prepareRouterStage({root,router,graph,tempBase:base});
+  assert.equal(stage.graph,path.join('data','vietnam-motorcycle.osrm'));
+  assert.deepEqual((await readdir(path.join(stage.dir,'data'))).sort(),['vietnam-motorcycle.osrm.cell_metrics','vietnam-motorcycle.osrm.geometry','vietnam-motorcycle.osrm.mldgr']);
+  await rm(stage.dir,{recursive:true});
+  await assert.rejects(prepareRouterStage({root,router,graph:'router/data/other.osrm',tempBase:base}),/Unsupported graph name/);
+ }finally{await rm(base,{recursive:true,force:true});}
+});

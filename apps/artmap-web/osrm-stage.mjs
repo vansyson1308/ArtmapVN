@@ -23,6 +23,8 @@ export async function prepareRouterStage({root,router,graph,tempBase=process.env
  }catch{
   throw Error('OSRM needs a short writable ASCII-only temporary folder on Windows. Set ARTMAP_OSRM_TEMP to a private folder you own without accents, or extract ArtmapVN to a short ASCII path; see RELEASE-START.md.');
  }
+ const graphName=path.basename(graph);
+ if(!['hanoi-motorcycle.osrm','vietnam-motorcycle.osrm'].includes(graphName))throw Error('Unsupported graph name');
  const dir=await mkdtemp(path.join(base,'ArtmapVN-OSRM-'));
  try{
   const destData=path.join(dir,'data');
@@ -30,16 +32,17 @@ export async function prepareRouterStage({root,router,graph,tempBase=process.env
   const lines=(await readFile(path.join(root,'router','SHA256SUMS'),'utf8')).split(/\r?\n/).filter(Boolean);
   const seen=new Set();
   for(const line of lines){
-   const match=line.match(/^([\da-f]{64})  data\/(hanoi-motorcycle\.osrm\.[A-Za-z0-9_.-]+)$/);
+   const match=line.match(/^([\da-f]{64})  data\/((?:hanoi|vietnam)-motorcycle\.osrm\.[A-Za-z0-9_.-]+)$/);
    if(!match)continue; // the provenance PBF is not needed by the running router
    const [,expected,name]=match;
+   if(!name.startsWith(graphName+'.'))continue;
    if(seen.has(name))throw Error('Duplicate OSRM graph manifest entry');
    seen.add(name);
    const dest=path.join(destData,name);
    await copyFile(path.join(root,'router','data',name),dest,constants.COPYFILE_EXCL);
    if(await digest(dest)!==expected)throw Error('Staged OSRM graph checksum mismatch: '+name);
   }
-  for(const suffix of ['mldgr','geometry','cell_metrics'])if(!seen.has('hanoi-motorcycle.osrm.'+suffix))throw Error('OSRM graph manifest is incomplete');
+  for(const suffix of ['mldgr','geometry','cell_metrics'])if(!seen.has(graphName+'.'+suffix))throw Error('OSRM graph manifest is incomplete');
   const exe=path.join(dir,path.basename(router));
   await copyFile(router,exe,constants.COPYFILE_EXCL);
   if(await digest(router)!==await digest(exe))throw Error('Staged OSRM executable checksum mismatch');

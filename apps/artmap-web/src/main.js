@@ -1,3 +1,6 @@
+import {getGeolocation} from './android-geolocation.js';
+import {searchProvinces} from './provinces.js';
+import {isAndroid,saveNativePng} from './android-route.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './app.css';
@@ -35,6 +38,10 @@ Object.assign(TEXT.vi,{mobileRoute:'TUYẾN ĐƯỜNG',mobilePreview:'Xem chỉ 
 Object.assign(TEXT.en,{mobileRoute:'ROUTE',mobilePreview:'View directions',mobileSteps:'Steps',mobileOverview:'Overview',mobileClose:'Exit',mobileFrom:'From: ',mobileStep:'Step ',mobileMode:'Estimated route',mobileNavigation:'DIRECTIONS PREVIEW',mobileDisclaimer:'OSM estimate · no live traffic',mobilePreviewShort:'Preview · not live GPS'});
 Object.assign(TEXT.vi,{offlineMode:'Bản đồ cục bộ · không cần máy chủ tile',offlineScope:'Dữ liệu đã tải · khu vực ngoài gói có thể không hiển thị',noTiles:'Chưa cài dữ liệu bản đồ. Giải nén gói dữ liệu vào thư mục data.',offlineAbout:'Bản đồ cục bộ từ Protomaps Basemap, OpenStreetMap (ODbL) và Natural Earth. Bản đồ hiển thị theo vùng dữ liệu đã cài, không gửi yêu cầu tile ra Internet.'});
 Object.assign(TEXT.en,{offlineMode:'Local map files · no tile server needed',offlineScope:'Installed data · outside coverage may not display',noTiles:'No map data installed. Extract the map package into the data directory.',offlineAbout:'Local maps from Protomaps Basemap, OpenStreetMap (ODbL), and Natural Earth. Coverage depends on installed archives; no external tile requests.'});
+if(isAndroid()){
+ Object.assign(TEXT.vi,{motorEstimate:'Tuyến xe máy tham khảo · Valhalla',motorPrint:'Tuyến xe máy tham khảo · Valhalla / OSM',roadEstimate:'Tuyến ô tô tham khảo · Valhalla',roadPrint:'Tuyến ô tô tham khảo · Valhalla / OSM',roadConsent:'Tính tuyến trên thiết bị, không gửi tọa độ ra Internet.',plannerUnavailable:'Chưa có gói định tuyến trên điện thoại.',roadDisabled:'Chưa có gói định tuyến.',localOnly:'Dữ liệu và vị trí ở trên thiết bị.'});
+ Object.assign(TEXT.en,{motorEstimate:'Estimated motorcycle route · Valhalla',motorPrint:'Estimated motorcycle route · Valhalla / OSM',roadEstimate:'Estimated car route · Valhalla',roadPrint:'Estimated car route · Valhalla / OSM',roadConsent:'Routes calculated locally; coordinates never uploaded.',plannerUnavailable:'No local routing pack installed.',roadDisabled:'No routing pack installed.',localOnly:'Map data and location stay on this device.'});
+}
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let language=storage.get('artmapvn.lang','vi')==='en'?'en':'vi';
 let activeStyle='watercolor',styleParams={},selected=PLACES[0],favorites=storage.get('artmapvn.favorites',[]);
@@ -45,7 +52,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial=readView(location.hash,STYLES.map(s=>s.id),byStyle);
 if(initial){activeStyle=initial.style;styleParams=initial.params??{};language=initial.language??language;selected={id:'shared',vi:'Góc nhìn chia sẻ',en:'Shared view',lat:initial.lat,lng:initial.lng,zoom:initial.zoom,country:''};}
-let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false;
+let gazetteerIndex=null,gazetteerPromise=null,gazetteerFailed=false,addressIndex=null,addressPromise=null,addressFailed=false,nationalAddressIndex=false;
 let activeTab='explore',query='',toastTimer,styleTimer,shareTimer,exportController;
 let labelsOn=initial?.labels??(storage.get('artmapvn.labels',true)!==false),nearbyFilter='all',visiblePoints=[],visibleLabels=[],currentSearch=[],nearbyResults=[],featureTimer;
 let tileInfo={mode:'unknown'};
@@ -111,6 +118,24 @@ let mapStatus={ready:0,pending:0,failed:0,empty:0,requested:0};
 const map=L.map('map',{zoomControl:false,attributionControl:false,preferCanvas:true,minZoom:2,maxZoom:15,worldCopyJump:true,zoomSnap:1}).setView([selected.lat,selected.lng],selected.zoom);
 L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
 const layer=new ArtLayer(painter,state=>{mapStatus=state;refreshStatus();});
+if(isAndroid()){
+ const status=JSON.parse(window.ArtmapAndroid.dataStatus());
+ const button=document.createElement('button');button.id='android-packs';button.type='button';button.className='android-pack';button.textContent=language==='vi'?'Dữ liệu':'Data';
+ document.querySelector('.map-top').append(button);
+ const dialog=document.createElement('dialog');dialog.id='android-pack-dialog';dialog.className='dialog';dialog.innerHTML=`<h2>Dữ liệu offline / Offline data</h2><p id="android-pack-status"></p><button type="button" id="import-map">Cài bản đồ Việt Nam chi tiết (PMTiles)</button><button type="button" id="import-route">Cài định tuyến toàn quốc (TAR)</button><p>Chỉ nhập gói chính thức có SHA-256 đúng. Tải dữ liệu từ trang phát hành rồi mở tệp đã tải.</p><button type="button" id="close-packs">Đóng / Close</button>`;
+ document.body.append(dialog);
+ dialog.querySelector('#android-pack-status').textContent=(status.map==='full'?'Bản đồ Việt Nam chi tiết':'Hà Nội chi tiết · Việt Nam tổng quan')+' · '+(status.route==='vietnam'?'Định tuyến toàn quốc':status.route==='hanoi'?'Định tuyến trung tâm Hà Nội':'Chưa có định tuyến');
+ dialog.querySelector('#import-route').hidden=!status.routeImport;
+ dialog.querySelector('#import-map').onclick=()=>window.ArtmapAndroid.importPack('map');
+ dialog.querySelector('#import-route').onclick=()=>window.ArtmapAndroid.importPack('route');
+ dialog.querySelector('#close-packs').onclick=()=>dialog.close();button.onclick=()=>dialog.showModal();
+ // Until a verified full z15 archive is installed, cap outside the included detailed Hanoi area.
+ if(status.map!=='full'){
+   const limit=()=>{const c=map.getCenter();const local=c.lat>20.8&&c.lat<21.3&&c.lng>105.55&&c.lng<106.15;const max=local?15:12;if(map.getMaxZoom()!==max)map.setMaxZoom(max);};
+   map.on('moveend',limit);limit();
+ }
+}
+
 layer.style=activeStyle;layer.params={...styleParams};layer.language=language;
 layer.addTo(map);
 const journeyLayer=L.layerGroup().addTo(map);
@@ -160,11 +185,17 @@ function renderControls(){
  return '';
  }).join('');
 }
+// Route focus hides its own completed destination card, not a newly selected place.
+function syncPlaceCard(){
+ const to=planner.to,same=to&&Math.abs(selected.lat-to.lat)<1e-6&&Math.abs(selected.lng-to.lng)<1e-6;
+ $('place-card').hidden=!!(planner.open&&planner.collapsed&&road&&same);
+}
 function renderSelected(){
+ syncPlaceCard();
  $('place-name').textContent=named(selected);
  $('place-coord').textContent=`${selected.lat.toFixed(5)}° · ${selected.lng.toFixed(5)}°`;
- $('place-source').hidden=!['osm','gazetteer','address'].includes(selected.source);
- $('place-source').textContent=selected.source==='address'?addressSource(selected):selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
+ $('place-source').hidden=!['osm','gazetteer','address','province'].includes(selected.source);
+ $('place-source').textContent=selected.source==='province'?selected.country:selected.source==='address'?addressSource(selected):selected.source==='gazetteer'?categoryLabel(selected,language)+' · '+t('gazetteerSource'):selected.source==='osm'?categoryLabel(selected,language)+' · '+t('osmLabel'):'';
  const saved=favorites.some(p=>p.lat===selected.lat&&p.lng===selected.lng);
  $('save-place').textContent=saved?t('saved'):t('favorite');$('save-place').setAttribute('aria-pressed',String(saved));
 }
@@ -175,7 +206,7 @@ function renderSaved(){
 }
 function ensureAddresses(force=false){
  if(addressIndex||addressPromise||addressFailed||(!force&&searchKey(query).length<2))return;
- addressPromise=loadAddressIndex(new URL('data/hanoi-addresses.json.gz',document.baseURI)).then(index=>{addressIndex=index;}).catch(()=>{addressFailed=true;}).finally(()=>{addressPromise=null;renderResults();renderPlannerResults();});
+ addressPromise=loadAddressIndex(new URL('data/vietnam-addresses.json.gz',document.baseURI)).then(index=>{nationalAddressIndex=true;return index;}).catch(()=>loadAddressIndex(new URL('data/hanoi-addresses.json.gz',document.baseURI))).then(index=>{addressIndex=index;}).catch(()=>{addressFailed=true;}).finally(()=>{addressPromise=null;renderResults();renderPlannerResults();});
 }
 function ensureGazetteer(force=false){
  if(gazetteerIndex||gazetteerPromise||(!force&&gazetteerFailed)||(!force&&searchKey(query).length<2))return;
@@ -190,7 +221,7 @@ function searchAll(q){
  const address=searchAddresses(q,addressIndex,map.getCenter());
  const local=localSearch(q,visiblePoints).filter(p=>!curated.some(c=>duplicate(p,c)));
  const national=searchGazetteer(q,gazetteerIndex,map.getCenter()).filter(p=>![...curated,...local,...address].some(c=>duplicate(p,c)));
- return [...address,...curated,...national,...local];
+ return [...address,...searchProvinces(q),...curated,...national,...local];
 }
 function computeSearch(){return searchAll(query);}
 function renderResults(){
@@ -202,7 +233,7 @@ function renderResults(){
  const local=currentSearch.filter(p=>p.source==='osm'),national=currentSearch.filter(p=>p.source==='gazetteer'),addresses=currentSearch.filter(p=>p.source==='address'),curatedResults=currentSearch.filter(p=>!['osm','gazetteer','address'].includes(p.source));
  const waiting=curated[0]?.id!=='coordinates'?(gazetteerPromise||addressPromise?'<p>'+esc(t('gazetteerLoading'))+'</p>':gazetteerFailed?'<p>'+esc(t('gazetteerError'))+' <button id="gazetteer-retry" type="button">'+esc(t('gazetteerRetry'))+'</button></p>':''):'';
  if(!currentSearch.length){box.innerHTML=waiting||'<p>'+esc(mapStatus.pending?t('nearbyLoading'):t('noResult'))+'</p>';return;}
- box.innerHTML=(addresses.length?'<div class="result-heading">'+t('addressIndex')+'</div>'+rows(addresses):'')+(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
+ box.innerHTML=(addresses.length?'<div class="result-heading">'+(nationalAddressIndex?(language==='vi'?'Địa chỉ Việt Nam đã được lập bản đồ · OSM':'Mapped Vietnam addresses · OSM'):t('addressIndex'))+'</div>'+rows(addresses):'')+(curatedResults.length?'<div class="result-heading">'+t('curated')+'</div>'+rows(curatedResults):'')+(national.length?'<div class="result-heading">'+t('gazetteer')+' · '+GAZETTEER_DATE+'</div>'+rows(national):'')+(local.length?'<div class="result-heading">'+t('onMap')+'</div>'+rows(local):'')+waiting;
 }
 function projectPoint(p){
  const center=map.getCenter(),lng=p.lng+360*Math.round((center.lng-p.lng)/360);
@@ -302,7 +333,7 @@ $('journey-clear').onclick=()=>{if(journey.length&&window.confirm(t('journeyClea
 function renderPlanner(){
  $('planner').hidden=!planner.open;$('planner-compact').hidden=!planner.collapsed;$('planner-editing').hidden=planner.collapsed;
  $('planner-compact-from').textContent=planner.from?named(planner.from):'';$('planner-compact-to').textContent=planner.to?named(planner.to):'';
- $('place-card').hidden=planner.open&&!!road;
+ syncPlaceCard();
  document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=!routeModes.includes(b.dataset.mode);b.classList.toggle('active',planner.mode===b.dataset.mode);b.setAttribute('aria-pressed',String(planner.mode===b.dataset.mode));});
  $('planner-calculate').disabled=!planner.from||!planner.to||!routeModes.includes(planner.mode)||!!roadController;
  $('planner-status').textContent=roadMessage?t(roadMessage):!routeModes.includes(planner.mode)?t('plannerUnavailable'):'';syncRouteFocus();
@@ -320,6 +351,9 @@ function renderPlannerResults(){
  renderPlanner();
 }
 $('directions').onclick=()=>{
+ // Explicitly starting a new destination planner invalidates the old computed route/GPS.
+ // Retain journey stops until a new route is actually calculated.
+ if(road||roadController||gps)updateJourney(journey);
  planner={open:true,collapsed:false,from:null,to:{...selected},mode:routeModes.includes('motorcycle')?'motorcycle':routeModes.includes('car')?'car':'motorcycle',focus:'from',results:[]};
  $('planner-from').value='';$('planner-to').value=named(selected);
  switchTab('journey');renderPlannerResults();ensureAddresses(true);ensureGazetteer(true);
@@ -332,11 +366,11 @@ for(const field of ['from','to']){
  input.addEventListener('focus',()=>{planner.focus=field;renderPlannerResults();});
  box.onclick=e=>{const b=e.target.closest('[data-planner-result]');if(!b)return;const p=planner.results[Number(b.dataset.plannerResult)];if(p){planner[field]=p;input.value=named(p);planner.focus=null;renderPlannerResults();}};
 }
-$('planner-location').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));navigator.geolocation.getCurrentPosition(({coords})=>{planner.from={id:'current-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:15};$('planner-from').value=named(planner.from);planner.focus=null;renderPlannerResults();},()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+$('planner-location').onclick=()=>{if(!getGeolocation())return showToast(t('locDenied'));getGeolocation().getCurrentPosition(({coords})=>{planner.from={id:'current-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:15};$('planner-from').value=named(planner.from);planner.focus=null;renderPlannerResults();},()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
 document.querySelector('.planner-modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&!b.disabled){planner.mode=b.dataset.mode;renderPlanner();}};
 function renderInstructions(){
  const steps=road?.steps??[];
- $('gps-start').disabled=!steps.length||!navigator.geolocation||!window.isSecureContext;
+ $('gps-start').disabled=!steps.length||!getGeolocation()||!window.isSecureContext;
  $('gps-start').textContent=t(gps?'gpsStop':'gpsStart');$('nav-mode').textContent=t(gps?'gpsTitle':'navPreview');
  $('nav-banner').hidden=!gps&&(stepIndex<0||stepIndex>=steps.length);$('nav-exit').setAttribute('aria-label',t('navExit'));
  $('route-instructions').hidden=!steps.length;
@@ -419,13 +453,13 @@ function clearGPSDot(){
 function stopGPS(render=true){
  if(!gps)return;
  const old=gps;gps=null;
- if(old.watch!==null)navigator.geolocation.clearWatch(old.watch);
+ if(old.watch!==null)getGeolocation().clearWatch(old.watch);
  clearTimeout(gpsTimer);clearGPSDot();$('share').disabled=false;stepIndex=-1;
  if(render){renderInstructions();drawJourney();}
 }
 function startGPS(){
  if(gps){stopGPS();return;}
- if(!navigator.geolocation||!window.isSecureContext){showToast(t('gpsDenied'));return;}
+ if(!getGeolocation()||!window.isSecureContext){showToast(t('gpsDenied'));return;}
  const shape=prepareProgress(road);if(!shape){showToast(t('gpsUnsupported'));return;}
  if(!window.confirm(t('gpsConfirm')))return;
  clearTimeout(shareTimer);stepIndex=-1;$('share').disabled=true;
@@ -434,7 +468,7 @@ function startGPS(){
   clearTimeout(gpsTimer);gpsTimer=setTimeout(()=>{if(gps!==session)return;session.result={status:'uncertain'};stepIndex=-1;clearGPSDot();renderInstructions();drawJourney();},16000);
  }
  expire();
- session.watch=navigator.geolocation.watchPosition(fix=>{
+ session.watch=getGeolocation().watchPosition(fix=>{
   if(gps!==session)return;
   const result=updateProgress(session.shape,session.progress,fix);
   session.result=result;if(result.progress)session.progress=result.progress;
@@ -487,12 +521,12 @@ $('search').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';$('sear
 $('save-place').addEventListener('click',()=>{const i=favorites.findIndex(p=>p.lat===selected.lat&&p.lng===selected.lng);if(i>=0)favorites.splice(i,1);else favorites.push({...selected});storage.set('artmapvn.favorites',favorites);renderSelected();renderSaved();});
 $('saved-places').addEventListener('click',e=>{const b=e.target.closest('[data-favorite],[data-remove]');if(!b)return;if(b.hasAttribute('data-remove')){favorites.splice(Number(b.dataset.remove),1);storage.set('artmapvn.favorites',favorites);renderSaved();renderSelected();}else {const p=favorites[Number(b.dataset.favorite)];if(p)choosePlace(p);}});
 $('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('fit-vietnam').onclick=()=>map.setView([16,106],6);
-$('locate').onclick=()=>{if(!navigator.geolocation)return showToast(t('locDenied'));showToast(t('locating'));navigator.geolocation.getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
+$('locate').onclick=()=>{if(!getGeolocation())return showToast(t('locDenied'));showToast(t('locating'));getGeolocation().getCurrentPosition(({coords})=>choosePlace({id:'my-location',vi:'Vị trí của tôi',en:'My location',lat:coords.latitude,lng:coords.longitude,zoom:14}),()=>showToast(t('locDenied')),{timeout:12000,maximumAge:0,enableHighAccuracy:false});};
 $('retry').onclick=()=>layer.setArt(activeStyle,styleParams,language);
 $('toggle-labels').onclick=()=>{labelsOn=!labelsOn;storage.set('artmapvn.labels',labelsOn);refreshLabels();scheduleLink();};
 $('nearby-points').addEventListener('click',e=>{const b=e.target.closest('[data-nearby]');if(b){const p=nearbyResults.find(p=>p.id===b.dataset.nearby);if(p)choosePlace(p,false);}});
 document.querySelector('.nearby-filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){nearbyFilter=b.dataset.filter;renderNearby();}});
-$('share').onclick=async()=>{const link=shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
+$('share').onclick=async()=>{const link=isAndroid()?('https://www.openstreetmap.org/?mlat='+map.getCenter().lat.toFixed(5)+'&mlon='+map.getCenter().lng.toFixed(5)+'#map='+map.getZoom()+'/'+map.getCenter().lat.toFixed(5)+'/'+map.getCenter().lng.toFixed(5)):shareLink();try{await navigator.clipboard.writeText(link);showToast(t('copied'));}catch{window.prompt(t('copyFail'),link);}};
 map.on('click',({latlng})=>choosePlace({id:'point',vi:'Điểm đã chọn',en:'Selected spot',lat:latlng.lat,lng:latlng.wrap().lng,zoom:map.getZoom()},false));
 map.on('moveend',()=>{drawJourney();scheduleLink();scheduleFeatures();});
 map.on('zoomend',()=>{$('zoom-in').disabled=map.getZoom()>=15;$('zoom-out').disabled=map.getZoom()<=2;});
@@ -526,9 +560,9 @@ $('export-form').addEventListener('submit',async e=>{
  try{
  const result=await makePoster({map,painter,style:activeStyle,params:{...styleParams},...printOptions(),language,signal:controller.signal,onProgress:(a,b)=>{$('export-progress').textContent=`${t('exportStart')} ${a}/${b}`;}});
  if(controller.signal.aborted)return;
- const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
- $('export-progress').textContent=`${t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
- showToast(t('exportDone'));
+ const filename='ArtmapVN-'+activeStyle+'-'+Date.now()+'.png';if(isAndroid())await saveNativePng(result.blob,filename);else{const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+ $('export-progress').textContent=`${isAndroid()?(language==='vi'?'Chọn nơi lưu tranh':'Choose a save location'):t('exportDone')} · ${result.width}×${result.height}${result.empty?' · '+t('noData')+': '+result.empty:''}`;
+ if(!isAndroid())showToast(t('exportDone'));
  }catch(e){if(!controller.signal.aborted)$('export-progress').textContent=t('exportFail')+': '+e.message;}
  finally{exportController=null;fields.forEach(el=>el.disabled=false);refreshPrint();}
 });

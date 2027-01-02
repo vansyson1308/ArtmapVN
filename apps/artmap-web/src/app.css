@@ -108,3 +108,5 @@
  body.route-focus .nav-banner strong{font-size:19px}body.route-focus .nav-banner .nav-symbol{font-size:48px}
  body.route-focus .mobile-route{padding:9px 11px}
 }
+.android-pack{border:0;border-radius:99px;padding:8px 12px;box-shadow:0 2px 10px #223a3522;background:#fffaf0;color:#174d46;font-size:12px;font-weight:700;pointer-events:auto}
+#android-pack-dialog button{margin:6px 0;display:block;min-height:44px;width:100%;padding:8px 14px;border:1px solid #c9c8bc;border-radius:10px;background:#fffaf0;color:#1e3935}
