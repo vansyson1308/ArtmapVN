@@ -124,7 +124,7 @@ public final class MainActivity extends Activity {
     }
     WebView testWebView(){return web;}
     private static boolean local(Uri url){return "https".equals(url.getScheme())&&"appassets.androidplatform.net".equals(url.getHost())&&(url.getPort()==-1||url.getPort()==443);}
-    private boolean hasAsset(String path){try(AssetFileDescriptor ignored=getAssets().openFd(path)){return true;}catch(IOException e){return false;}}
+    private boolean hasAsset(String path){try(InputStream ignored=getAssets().open(path)){return true;}catch(IOException e){return false;}}
     private static WebResourceResponse response(String mime,int status,String reason,Map<String,String> headers,InputStream stream){return new WebResourceResponse(mime,null,status,reason,headers,stream);}
     private static WebResourceResponse error(int status,String reason){return response("text/plain",status,reason,Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));}
     private static WebResourceResponse json(String value){return response("application/json",200,"OK",Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
@@ -195,7 +195,7 @@ public final class MainActivity extends Activity {
             if(!key.matches("[0-9]{1,10}")||input.length()>8192)return;
             tasks.execute(()->{
                 String result;
-                try{result=(routePack||nationalRoute)?router.route(input):"{\"code\":\"Disabled\"}";}catch(Exception|LinkageError e){result="{\"code\":\"NoRoute\"}";}
+                try{result=(routePack||nationalRoute)?router.route(input):"{\"code\":\"Disabled\"}";}catch(Exception|LinkageError e){android.util.Log.w("ArtmapRoute","Native route failed: "+e.getClass().getSimpleName());result="{\"code\":\"NoRoute\"}";}
                 final String js="window.__artmapRouteResult("+JSONObject.quote(key)+","+JSONObject.quote(result)+")";
                 runOnUiThread(()->{if(web!=null)web.evaluateJavascript(js,null);});
             });
