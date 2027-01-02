@@ -8,6 +8,7 @@ on:
       - 'apps/artmap-web/launch.mjs'
       - 'apps/artmap-web/tools/package-preview.py'
       - 'apps/artmap-web/tools/prepare-hanoi-release-data.sh'
+      - 'apps/artmap-web/tools/prepare-hanoi-windows-release-data.ps1'
       - '.github/workflows/artmap-release-candidate.yml'
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - 'apps/artmap-web/launch.mjs'
       - 'apps/artmap-web/tools/package-preview.py'
       - 'apps/artmap-web/tools/prepare-hanoi-release-data.sh'
+      - 'apps/artmap-web/tools/prepare-hanoi-windows-release-data.ps1'
       - '.github/workflows/artmap-release-candidate.yml'
 permissions:
   contents: read
@@ -62,11 +64,11 @@ jobs:
           else
             bash tools/prepare-hanoi-release-data.sh "$RUNNER_TEMP/artmap-data"
           fi
-          python tools/package-preview.py "$RUNNER_TEMP/ArtmapVN-Hanoi-RC.zip" --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})" --map-archive "$RUNNER_TEMP/artmap-data/hanoi-20270101.pmtiles" --router-dir "$RUNNER_TEMP/artmap-data/router"
+          python tools/package-preview.py "$RUNNER_TEMP/ArtmapVN-Hanoi-Linux-RC.zip" --router-platform linux-x64 --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})" --map-archive "$RUNNER_TEMP/artmap-data/hanoi-20270101.pmtiles" --router-dir "$RUNNER_TEMP/artmap-data/router"
       - name: Smoke fresh unpack on Linux x64
         run: |
           mkdir "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
-          unzip -q "$RUNNER_TEMP/ArtmapVN-Hanoi-RC.zip" -d "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
+          unzip -q "$RUNNER_TEMP/ArtmapVN-Hanoi-Linux-RC.zip" -d "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm"
           cd "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN"
           sha256sum -c SHA256SUMS
           sh START-ARTMAPVN.sh --smoke
@@ -78,13 +80,13 @@ jobs:
           node tools/smoke-release-browser.mjs "$RUNNER_TEMP/ArtmapVN unpack - thử nghiệm/ArtmapVN" "$RUNNER_TEMP/artmap-browser-proof"
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtmapVN-Hanoi-RC
-          path: ${{ runner.temp }}/ArtmapVN-Hanoi-RC.zip
+          name: ArtmapVN-Hanoi-Linux-RC
+          path: ${{ runner.temp }}/ArtmapVN-Hanoi-Linux-RC.zip
           if-no-files-found: error
   windows:
     needs: prepare-and-linux
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -94,14 +96,40 @@ jobs:
           node-version: 24.24.0
           cache: npm
           cache-dependency-path: apps/artmap-web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: ArtmapVN-Hanoi-RC
+          name: ArtmapVN-Hanoi-Linux-RC
           path: candidate
+      - name: Build Windows-native graph from the verified release source
+        shell: pwsh
+        working-directory: apps/artmap-web
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $seed = Join-Path $env:RUNNER_TEMP 'artmap-linux-seed'
+          Expand-Archive -LiteralPath "$env:GITHUB_WORKSPACE/candidate/ArtmapVN-Hanoi-Linux-RC.zip" -DestinationPath $seed
+          $pbf = Join-Path $seed 'ArtmapVN/router/data/hanoi-motorcycle.osm.pbf'
+          $map = Join-Path $seed 'ArtmapVN/data/hanoi-20270101.pmtiles'
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $pbf).Hash.ToLowerInvariant() -ne '60adf0ea4d7117d555f575382eae0f825a381d00daade7b20e91470940b91fd2') { throw 'Source PBF mismatch' }
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $map).Hash.ToLowerInvariant() -ne '0f742449dd82405460f84987b200870d7400a5c33aceab00e339ddbb72b277af') { throw 'PMTiles mismatch' }
+          $native = Join-Path $env:RUNNER_TEMP 'artmap-native-win'
+          & ./tools/prepare-hanoi-windows-release-data.ps1 -OutputDirectory $native -SeedPbf $pbf
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'npm test failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'npm build failed' }
+          $headSha = (git rev-parse HEAD).Trim()
+          $treeSha = (git rev-parse 'HEAD^{tree}').Trim()
+          python tools/package-preview.py "$env:RUNNER_TEMP/ArtmapVN-Hanoi-Windows-RC.zip" --router-platform windows-x64 --commit $headSha --tree $treeSha --map-archive $map --router-dir "$native/router"
+          if ($LASTEXITCODE -ne 0) { throw 'package build failed' }
       - name: Verify fresh unpack on Windows x64
         shell: pwsh
         run: |
-          Expand-Archive -LiteralPath candidate/ArtmapVN-Hanoi-RC.zip -DestinationPath 'ArtmapVN unpack - thử nghiệm'
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/ArtmapVN-Hanoi-Windows-RC.zip" -DestinationPath 'ArtmapVN unpack - thử nghiệm'
           Set-Location 'ArtmapVN unpack - thử nghiệm/ArtmapVN'
           Get-Content SHA256SUMS | ForEach-Object {
             $parts = $_ -split '  ', 2
@@ -134,3 +162,8 @@ jobs:
         shell: pwsh
         run: |
           if ((Get-ChildItem -LiteralPath $env:ARTMAP_OSRM_TEMP -Force | Measure-Object).Count -ne 0) { throw 'Temporary OSRM session was not cleaned up' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtmapVN-Hanoi-Windows-RC
+          path: ${{ runner.temp }}/ArtmapVN-Hanoi-Windows-RC.zip
+          if-no-files-found: error

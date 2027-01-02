@@ -4,7 +4,7 @@
  */
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {access,readdir,rm} from 'node:fs/promises';
+import {access,readdir,rm,readFile} from 'node:fs/promises';
 import {prepareRouterStage,requiresRouterStage} from './osrm-stage.mjs';
 import net from 'node:net';
 import http from 'node:http';
@@ -41,8 +41,8 @@ function request(port,pathname,body){
   });req.on('timeout',()=>req.destroy(Error('Local service timeout')));req.on('error',reject);req.end(payload);
  });
 }
-async function ready(state,port,pathname,validate){
- const end=Date.now()+45000;let last;
+async function ready(state,port,pathname,validate,timeout=45000){
+ const end=Date.now()+timeout;let last;
  while(Date.now()<end){check(state);try{const r=await request(port,pathname);if(r.status===200&&validate(r.data)){check(state);return;}}catch(e){last=e;}await sleep(350);}
  throw Error('Local service did not become ready: '+(last?.message||pathname));
 }
@@ -65,6 +65,9 @@ function openBrowser(url){
  try{const child=win?spawn('cmd.exe',['/d','/c','start','',''+url],{detached:true,stdio:'ignore',windowsHide:true}):spawn('xdg-open',[url],{detached:true,stdio:'ignore'});child.on('error',()=>console.log('Open '+url+' manually.'));child.unref();}catch{console.log('Open '+url+' manually.');}
 }
 async function main(){
+ const manifest=JSON.parse(await readFile(path.join(root,'BUILD.json'),'utf8'));
+ const platform=win?'windows-x64':'linux-x64';
+ if(manifest.routerBuildPlatform&&manifest.routerBuildPlatform!==platform)throw Error('This package contains a '+manifest.routerBuildPlatform+' graph. Download the '+platform+' ArtmapVN release.');
  await access(router);await access(path.join(root,graph+'.mldgr'));await access(path.join(root,'dist','index.html'));
  if(!(await readdir(path.join(root,'data'))).some(n=>n.endsWith('.pmtiles')))throw Error('No local PMTiles map. Extract the complete ArtmapVN release.');
  const routerPort=await freePort(5001),port=await freePort(4173);
@@ -76,9 +79,9 @@ async function main(){
   if(stopping)return;
  }
  const routingRuntime=stagedRouter||{exe:router,cwd:root,graph};
- routerState=start(routingRuntime.exe,['--verbosity','WARNING','--ip','127.0.0.1','--port',String(routerPort),'--algorithm','mld','--threads','2','--max-viaroute-size','16',routingRuntime.graph],process.env,routingRuntime.cwd);
+ routerState=start(routingRuntime.exe,['--verbosity',smoke?'INFO':'WARNING','--ip','127.0.0.1','--port',String(routerPort),'--algorithm','mld','--threads','2','--max-viaroute-size','16',routingRuntime.graph],process.env,routingRuntime.cwd);
  const probe='/route/v1/driving/105.851647,21.024789;105.803054,21.028853?overview=false&steps=false';
- await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>5900&&r.routes[0].distance<6300;});
+ await ready(routerState,routerPort,probe,b=>{const r=JSON.parse(b);return r.code==='Ok'&&r.routes[0].distance>5900&&r.routes[0].distance<6300;},win?150000:45000);
  const env={...process.env,HOST:'127.0.0.1',PORT:String(port),ARTMAP_MOTORCYCLE_ROUTE_BASE:'http://127.0.0.1:'+routerPort,ARTMAP_ROUTE_COVERAGE:'Hanoi central region',ARTMAP_ROUTE_DATA_DATE:'2026-12-31',ARTMAP_PREVIEW_TILES:'0'};
  for(const key of ['ARTMAP_ROUTE_BASE','ARTMAP_TILE_TEMPLATE','ARTMAP_OFFLINE_ARCHIVES','ARTMAP_OPEN_BROWSER','ARTMAP_ALLOWED_HOSTS','NODE_OPTIONS','HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'])delete env[key];
  const appState=start(process.execPath,[path.join(root,'server.mjs')],env);

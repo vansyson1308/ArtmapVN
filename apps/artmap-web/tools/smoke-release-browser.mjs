@@ -16,7 +16,7 @@ const listen=b=>{const s=b.toString();log+=s;process.stdout.write(s);};proc.stdo
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let browser,proof;
 try{
- let base;for(let i=0;i<200;i++){if(exit)throw Error('Launcher exited '+JSON.stringify(exit));const m=log.match(/ARTMAPVN_READY (http:\/\/127\.0\.0\.1:\d+)/);if(m){base=m[1];break;}await delay(300);}assert.ok(base,'No launcher readiness');
+ let base;for(let i=0;i<(process.platform==='win32'?750:200);i++){if(exit)throw Error('Launcher exited '+JSON.stringify(exit));const m=log.match(/ARTMAPVN_READY (http:\/\/127\.0\.0\.1:\d+)/);if(m){base=m[1];break;}await delay(300);}assert.ok(base,'No launcher readiness');
  const external=[],errors=[];
  browser=await chromium.launch({headless:true,executablePath:process.env.ARTMAP_CHROME||undefined,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:430,height:816},acceptDownloads:true});

@@ -65,3 +65,5 @@ bản đồ và định tuyến đã lưu không cần mạng. Không cần cài
 Giữ cửa sổ chạy; Ctrl+C dừng hai tiến trình của app. Nếu máy thiếu Visual C++
 Redistributable hoặc thư viện OSRM hệ thống, xem RELEASE-START.md.
 Đây là bản desktop/browser cục bộ, không phải APK/ứng dụng iOS, định tuyến trung tâm Hà Nội.
+
+Choose the ZIP matching your OS (Windows x64 or Linux x86_64). The motorcycle router graph is generated natively for each platform. The map data and route source snapshot are the same; do not interchange the binary graphs.

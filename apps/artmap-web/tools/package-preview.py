@@ -10,6 +10,7 @@ def main():
     cli.add_argument("--commit",required=True)
     cli.add_argument("--tree",required=True)
     cli.add_argument("--map-archive",type=Path,help="Optional small regional .pmtiles archive to bundle; larger archives are separate")
+    cli.add_argument("--router-platform",choices=["linux-x64","windows-x64"],default="linux-x64",help="Native build platform of the bundled routing graph")
     cli.add_argument("--router-dir",type=Path,help="Verified extracted Hanoi motorcycle addon with SHA256SUMS")
     args=cli.parse_args()
     if args.output.exists():cli.error("Use a fresh destination")
@@ -61,7 +62,7 @@ def main():
     paths["tools/motorcycle-artmapvn.lua"]=APP/"tools/motorcycle-artmapvn.lua"
     missing=[n for n,p in paths.items() if not p.is_file()]
     if missing:cli.error("Missing: "+", ".join(missing))
-    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else [],"bundledRouterData":bool(args.router_dir),"integratedLauncher":bool(args.router_dir),"firstRunOfficialRuntimeDownload":bool(args.router_dir)}
+    manifest={"product":"ArtmapVN","sourceCommit":args.commit,"sourceTree":args.tree,"nodeMinimum":"24.5.0","testedNode":"24.24.0","routerDefault":False,"mapTilesRequireInternet":False,"offlineMapDataRequired":True,"bundledMapArchives":[args.map_archive.name] if args.map_archive else [],"bundledRouterData":bool(args.router_dir),"routerBuildPlatform":args.router_platform if args.router_dir else None,"integratedLauncher":bool(args.router_dir),"firstRunOfficialRuntimeDownload":bool(args.router_dir)}
     files={n:p.read_bytes() for n,p in paths.items()}
     files["BUILD.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
     files["SHA256SUMS"]="".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name,data in sorted(files.items())).encode()
